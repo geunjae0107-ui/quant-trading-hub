@@ -1111,7 +1111,7 @@ def _render_plan(plan, rate, title, show_entry=True, show_size=False):
     if show_entry:
         st.markdown(f"- 진입 기준가: {fmt(plan['entry'])}")
         st.markdown(f"- 🛑 권장 손절선(무효화 라인): {fmt(plan['sl'])} ({plan['sl_pct']:+.1f}%) · 기준: {plan['sl_kind']}")
-    st.markdown("- 🎯 **2단계 청산** (💼 포지션 관리 탭과 같은 기준)")
+    st.markdown("- 🎯 **2단계 청산** (매도 규칙(추세 추종 A)과 같은 기준)")
     st.markdown(f"    - 1차 (물량 50%, 구조적 익절 · {plan['tp_struct_label']}): "
                 f"{fmt(plan['tp_struct'])} ({plan['tp_struct_pct']:+.1f}%) · 손익비 1:{plan['rr_struct']:.1f}")
     st.markdown(f"    - ⚠️ 1차 도달 시 **잔여 물량의 손절선을 진입가({fmt(plan['entry'])})로 상향 조정**해 "
@@ -1187,7 +1187,7 @@ def render_trade_guide(info, fibs, curr, rate):
         plan = build_trade_plan(info)
         if plan:
             _render_plan(plan, rate, "눌림목 참고 계획 (매수 신호 아님)")
-        st.markdown("**[매도 참고 가격대 (피보나치)]** (고점권 접근 시 💼 포지션 관리 탭으로 확인)")
+        st.markdown("**[매도 참고 가격대 (피보나치)]** (고점권 접근 시 매도 규칙(추세 추종 A)으로 확인)")
         st.markdown(f"- {sell_line}")
     elif ph == "매집":
         st.info("🔵 매집 정황은 있으나 CHoCH 트리거 전입니다. 종가가 IBSL을 돌파·안착할 때까지 매수를 보류하고 관찰하세요.")
@@ -1306,7 +1306,7 @@ def action_verdict(info, plan=None):
     if ph == "하락" or mtf.get('state') == "bear":
         return v("NO", "하락 추세(역배열)입니다.", "구조 반전과 바닥 셋업이 나오기 전까지 현금을 유지합니다.", trigger=trig)
     if ph == "분배":
-        return v("NO", "분배(고점권) 국면입니다. 신규 매수 금지.", "보유 중이면 💼 포지션 관리 탭에서 청산 계획을 확인하세요.")
+        return v("NO", "분배(고점권) 국면입니다. 신규 매수 금지.", "보유 중이면 매도 규칙(추세 추종 A)에서 청산 계획을 확인하세요.")
     if ph == "매집":
         return v("WAIT", "매집 정황은 있지만 바닥 셋업·돌파 전입니다.", "관심 종목에 두고 셋업 성립과 트리거 돌파를 기다립니다.", trigger=trig)
     return v("WAIT", "상승 추세 진행 중이지만 새 매수 신호는 없습니다.", "추격하지 말고 다음 바닥 셋업이나 돌파선 리테스트를 기다립니다.", trigger=trig)
@@ -1490,7 +1490,7 @@ def render_entry_plan(v, plan2, info, curr, rate, qty_dec, equity):
                     f"적용 리스크 {plan2['risk_eff']:.2f}%"
                     + (f" ({', '.join(plan2['notes'])})" if plan2['notes'] else ""))
         st.markdown(f"- 청산: 1차 50%는 **{_won(plan2['tp_struct'], small)}** ({plan2['tp_struct_label']})에서 익절, "
-                    "잔여 50%는 트레일링 스탑(고점 − 3 ATR) — 💼 포지션 관리 탭에서 매일 확인")
+                    "잔여 50%는 트레일링 스탑(고점 − 3 ATR) — 매도 규칙(추세 추종 A)에서 매일 확인")
         if plan2['capped']:
             st.warning(f"손절폭이 좁아 계산된 금액이 한 종목 최대 비중({MAX_POSITION_PCT:g}%)을 넘어서 {MAX_POSITION_PCT:g}%로 제한했습니다.")
         if plan2['chase']:
@@ -1532,7 +1532,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v1.2 (2026-11-19 · 청산 A 확정: 본전 후 22일 최고가 − 3 ATR · 부분 익절·추가 매수 없음 · 확장 종목 universe.csv)"
+APP_VERSION = "v1.2.2 (2026-11-24 · 🧭 시장 국면 v2(참고) · 청산 A 확정: 본전 후 22일 최고가 − 3 ATR · 부분 익절·추가 매수 없음 · 확장 종목 universe.csv)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -2089,14 +2089,14 @@ def ict_verdict(info, ict, plan_trig=None, fmt=None, flow_ok=None):
                 "PENDING": "반등 고점 돌파 후 안착을 확인하는 중", "CHOCH_EXT": "반등 고점 돌파 후 이미 오른 자리",
                 "POST": "반등 고점 돌파 후 이미 오른 자리"}[stg]
         return v("WAIT", None, f"바닥 신호(1차) 이후 {what}입니다" + (f" (돌파선 {F(lv)})." if lv else "."),
-                 "v1.1 규칙은 1차에만 사고 추가 매수는 하지 않습니다 — 1차를 이미 샀다면 💼 포지션 관리에서 관리하고, "
+                 "v1.1 규칙은 1차에만 사고 추가 매수는 하지 않습니다 — 1차를 이미 샀다면 손절 조건주문을 유지하며 관리하고, "
                  "안 샀다면 새로 사지 않고 다음 1차 신호를 기다립니다.", trigger=None, late_stage=stg)
     if stg == "CHOCH":
         return graded(v("BUY", 2, f"{ict['choch']['src']}: 직전 반등 고점({F(ict['choch']['level'])})을 돌파·안착했습니다 — 2차 진입 자리입니다.",
                         "1차를 이미 샀다면 2차(30%)를 추가하고, 못 샀다면 2차만 삽니다. 손절가는 그대로 둡니다."))
     if stg == "RETEST":
         return graded(v("BUY", 3, f"CHoCH 후 돌파선({F(ict['retest']['level'])})까지 되돌림 후 지지 중입니다 — 3차 진입 자리입니다.",
-                        "3차(40%)를 추가합니다. 이후에는 더 사지 않고 💼 포지션 관리 탭으로 관리합니다."))
+                        "3차(40%)를 추가합니다. 이후에는 더 사지 않고 매도 규칙(추세 추종 A)으로 관리합니다."))
     if stg == "PENDING":
         return v("WAIT", None, "스윕 후 돌파가 나왔지만 종가 안착(2봉) 확인 중입니다.", "안착이 확인되면 2차 매수로 바뀝니다. 미리 사지 마세요.",
                  trigger=ict['choch']['level'])
@@ -2358,7 +2358,7 @@ def render_ict_banner(v, lad, info, ict, curr, rate, qty_dec, equity, basis=None
         m3.metric("③ 공통 손절가", _wu(lad['sl'], rate, small), f"{lad['sl_pct']:+.1f}%", delta_color="off")
         m4.metric("④ 지금 권장 비중", "0%")
     elif v.get('late_stage') and ok:
-        m1.metric("① 지금 할 일", "새로 사지 않음", "1차를 샀다면 포지션 관리로", delta_color="off")
+        m1.metric("① 지금 할 일", "새로 사지 않음", "1차를 샀다면 손절 관리만", delta_color="off")
         m2.metric("② 이 셋업의 손절가", _wu(lad['sl'], rate, small), f"{lad['sl_pct']:+.1f}%", delta_color="off")
         m3.metric("③ 이 단계", ICT_STAGE_LABEL.get(v['late_stage'], v['late_stage']))
         m4.metric("④ 지금 권장 비중", "0%")
@@ -2542,7 +2542,7 @@ def render_plan_v11(v, lad, curr, rate, qty_dec, equity):
         if lad.get('capped'):
             st.caption("계산된 수량이 총자산보다 커서 총자산 이내로 줄였습니다. 실제로는 남은 현금 안에서만 사세요.")
         st.markdown("- **규칙**: ① 1차에 정한 수량을 한 번에 사고 2·3차 추가 매수는 하지 않음 ② 체결 즉시 손절가에 스탑 "
-                    "③ 그다음은 💼 포지션 관리(수익 보호형)로: +1R 본전 → +1.5R → +2R 절반 익절 … 추세가 꺾이면 매도 "
+                    "③ 종가가 본전 기준선 위로 마감하면 손절을 평단으로 → 그 뒤 '22봉 최고가 − 3 ATR'을 종가로 깨면 다음 날 시가 전량 매도 "
                     "④ 최대 3종목 · 섹터당 1종목 · 남은 현금 안에서만")
         if v['kind'] != "BUY":
             st.info("지금은 🟢 매수 상태가 아니므로 이 표는 **1차 조건이 충족됐을 때의 예약 계획**입니다. 지금 주문하지 마세요.")
@@ -4335,7 +4335,7 @@ def easy_view(df, rate, qty_dec, equity, ticker=None):
         todo = {1: ("**1차**에 정한 양을 한 번에 사고, 바로 손절 주문을 걸어 두세요. 더 사지 않아요." if V11_FIRST_ONLY else
                     "**1차**로 계획의 일부만 사고, 바로 손절 주문을 걸어 두세요."),
                 2: "**2차**를 사세요. 1차를 못 샀다면 2차만 사요. 손절 가격은 그대로예요.",
-                3: "**3차**를 사세요. 이후로는 더 사지 않고 💼 포지션 관리 탭에서 관리해요."}.get(v.get('tranche'), "")
+                3: "**3차**를 사세요. 이후로는 더 사지 않아요."}.get(v.get('tranche'), "")
     elif stg == "IN_ZONE":
         light = "WAIT"
         why = "**살 만한 가격대**에 들어왔어요. 하지만 여기가 바닥인지는 아직 몰라요. 더 떨어질 수도 있어요."
@@ -4352,7 +4352,7 @@ def easy_view(df, rate, qty_dec, equity, ticker=None):
     elif v.get('late_stage'):
         light = "WAIT"
         why = "바닥 신호(1차) 뒤 이미 반등이 진행 중이에요. 지금 규칙(v1.1)은 **바닥 신호 때 한 번만** 사요."
-        todo = "1차로 이미 샀다면 💼 포지션 관리에서 관리하고, 안 샀다면 새로 사지 말고 다음 바닥 신호를 기다려요."
+        todo = "1차로 이미 샀다면 손절 조건주문을 유지하고, 안 샀다면 새로 사지 말고 다음 바닥 신호를 기다려요."
     elif stg == "PENDING":
         light = "WAIT"
         why = f"반등이 위쪽 벽({F(ch['level'])})을 막 넘었어요. 진짜 넘은 건지 이틀 지켜보는 중이에요."
@@ -4524,7 +4524,7 @@ def render_easy(ev, name, rate, qty_dec, long_mode, premium=None):
         st.markdown("1. **🟢일 때만 사요.** ⏳는 '조건을 기다리는 중'이라는 뜻이지 사라는 뜻이 아니에요.\n"
                     "2. **사자마자 손절 주문을 걸어요.** 손절 가격 아래로 마감하면 미련 없이 팔아요. (장기 적립은 예외)\n"
                     "3. **손절 뒤에 다시 산다면 새 신호가 나왔을 때만, 같은 크기로 사요.** 잃은 돈을 되찾으려고 크게 사면 안 돼요.\n\n"
-                    "보너스: 열 번 중 예닐곱 번은 작게 잃는 게 정상이에요. 오르면 💼 포지션 관리에서 손절을 평단 위로 올려 이익을 지켜요.")
+                    "보너스: 열 번 중 예닐곱 번은 작게 잃는 게 정상이에요. 오르면 규칙대로 손절을 평단으로, 그 뒤 추세선으로 올려 이익을 지켜요.")
     with st.expander("📖 용어가 궁금하면"):
         for term, desc in EASY_GLOSSARY:
             st.markdown(f"- **{term}**: {desc}")
@@ -4680,7 +4680,7 @@ def _scan_all_markets():
 def render_today():
     st.title("🟢 오늘의 매수")
     st.caption("텔레그램 알림과 같은 기준이에요 — 전 시장에서 **1차 매수가 유효한 실전 대상 개별주**만 보여 주고, "
-               f"수량은 v1.1 규칙(₩{EQUITY * RISK_PER_TRADE / 100:,.0f} = 총자산 {RISK_PER_TRADE:g}% ÷ 1주 손실)으로 계산해요.")
+               "수량은 아래 **투자 자산 × 1회 손실 한도 ÷ 1주 손실**로 계산해요.")
     if EXPANDED:
         n_kr = sum(1 for v in EXPANDED.values() if v == "KR")
         st.caption(f"📚 확장 종목 {len(EXPANDED)}개(국내 {n_kr} · 미국 {len(EXPANDED) - n_kr})도 함께 훑어요 — "
@@ -4692,22 +4692,30 @@ def render_today():
         hold0 = [x for x in str(st.query_params.get("hold", "")).split(",") if x]
     except Exception:
         hold0 = []
-    c1, c2 = st.columns([2, 1])
+    c1, c2, c3 = st.columns([2, 1, 1])
     with c1:
         held = st.multiselect("보유 중인 종목 (자리·섹터 계산용)", list(opts), default=[k for k, t in opts.items() if t in hold0], key="today_hold")
     with c2:
-        cash = st.number_input("남은 현금 (원)", min_value=0.0, value=_qp_num("cash", EQUITY, 0.0, 1e13), step=10_000.0, format="%.0f", key="today_cash")
+        cash = st.number_input("투자 자산 (원)", min_value=0.0, value=EQUITY, step=10_000.0, format="%.0f", key="today_cash",
+                               help="지금 이 전략에 쓸 수 있는 돈. 손실 한도와 '살 수 있는 금액'을 모두 이 값으로 계산해요. "
+                                    "보유 종목이 있으면 남은 현금만 넣으세요 (그만큼 수량이 보수적으로 줄어요).")
+    with c3:
+        rk = st.number_input("1회 손실 한도 (%)", min_value=0.25, max_value=5.0, value=float(RISK_PER_TRADE), step=0.25, format="%.2f",
+                             key="today_risk", help="손절됐을 때 투자 자산의 몇 %를 잃을지 (사는 금액이 아님). 검증상 2%까지가 상한이에요.")
     held = held if isinstance(held, list) else []
-    cash = float(cash) if isinstance(cash, (int, float)) else EQUITY
+    cash = float(cash) if isinstance(cash, (int, float)) and cash > 0 else EQUITY
+    rk = float(rk) if isinstance(rk, (int, float)) and rk > 0 else RISK_PER_TRADE
     held_t = [opts[k] for k in held if k in opts]
     held_sec = {uidx[t][0] for t in held_t}
     slots = max(0, 3 - len(held_t))
     try:
-        hv, cv = ",".join(held_t), f"{cash:.0f}"
+        hv, cv, rv = ",".join(held_t), f"{cash:.0f}", f"{rk:g}"
         if st.query_params.get("hold", "") != hv:
             st.query_params["hold"] = hv
-        if st.query_params.get("cash") != cv:
-            st.query_params["cash"] = cv
+        if st.query_params.get("eq") != cv:               # 종목 상세의 수량도 같은 값으로 (주소에 저장 → 새로고침해도 유지)
+            st.query_params["eq"] = cv
+        if st.query_params.get("risk") != rv:
+            st.query_params["risk"] = rv
     except Exception:
         pass
     b1, b2 = st.columns([1, 2])
@@ -4716,7 +4724,8 @@ def render_today():
             _scan_all_markets()
     frames = [pd.DataFrame(st.session_state[f"easy_rows_{mk}"]) for mk in SCREEN_UNIVERSE if st.session_state.get(f"easy_rows_{mk}")]
     with b2:
-        st.caption(f"보유 {len(held_t)}종목 · 남은 자리 **{slots}개** · 남은 현금 ₩{cash:,.0f}"
+        st.caption(f"보유 {len(held_t)}종목 · 남은 자리 **{slots}개** · 투자 자산 ₩{cash:,.0f} × {rk:g}% = 1회 손실 한도 **₩{cash * rk / 100:,.0f}**"
+                   + (" · ⚠️ 2%를 넘기면 검증상 낙폭이 빠르게 커져요" if rk > 2 else "")
                    + (f" · 마지막으로 훑은 시각 {st.session_state.get('easy_scan_time')}" if st.session_state.get('easy_scan_time') else ""))
     if not frames:
         st.info("아직 훑은 결과가 없어요. **🔄 전체 시장 훑기**를 누르면 오늘 1차 매수 후보만 골라서 수량까지 계산해 드려요.")
@@ -4730,7 +4739,7 @@ def render_today():
     if go_.empty:
         st.success("오늘은 1차 매수 타점이 없어요. 이런 날은 **아무것도 안 사는 게 정답**이에요.")
         return
-    R1 = EQUITY * RISK_PER_TRADE / 100
+    R1 = cash * rk / 100
     out = []
     for _, r in go_.iterrows():
         t, px, sd = r["티커"], r["현재가"], r["손절선까지"]
@@ -4777,7 +4786,7 @@ def render_today():
     show = tab.drop(columns=[c for c in tab.columns if c.startswith("_")])
     st.dataframe(show, hide_index=True, width="stretch")
     st.caption("주문: 신호 다음 날 시가 · 국내는 동시호가(08:30~09:00), 미국은 정규장 시작용 지정가로 '주문 상한'을 걸어요. "
-               "그보다 높게 시작하면 건너뛰어요. 체결 즉시 '손절가'에 장중 스탑 주문 → 이후 💼 포지션 관리(추세 추종 A)로 관리해요.")
+               "그보다 높게 시작하면 건너뛰어요. 체결 즉시 '손절가'에 장중 스탑 주문 → 이후 매도 규칙(추세 추종 A)대로 손절선을 올려 관리해요.")
     st.caption(f"수량 = ₩{R1:,.0f} ÷ 1주 손실(수수료 포함), 소수점 버림 · 미국 종목 원화 환산 환율 ₩{KRW_RATE:,.0f} · "
                "여러 개 중 고르는 기준은 규칙에 없어요 (검증상 국내 종목의 1차 우위가 미국보다 뚜렷했어요).")
     ok_rows = tab[tab["_ok"]]
@@ -4809,12 +4818,12 @@ def render_today():
 # 사이드바 네비게이션
 # ==========================================
 st.sidebar.title("🧭 PRO 퀀트 네비게이션")
-NAV = ["🟢 오늘의 매수", "🔍 종목 상세", "💼 포지션 관리 (Position)", "🌊 자금 흐름 (Money Flow)", "📚 참고 시장 (전문가)"]
+NAV = ["🟢 오늘의 매수", "🔍 종목 상세", "🧭 시장 국면 (참고)", "📚 참고 시장 (전문가)"]   # 포지션 관리 · 자금 흐름 탭은 숨김 (2026-11-24, 코드는 남겨 둠)
 REF_TABS = ["📈 국내 주식 (KOSPI)", "🦅 미국 주식 (US Stock)", "🪙 암호화폐 (Crypto)", "📊 미국 ETF (US ETF)", "🥇 금·은 원자재 (Commodities)"]
 if st.session_state.get("nav") not in NAV:
     st.session_state["nav"] = NAV[0]
 nav = st.sidebar.radio("화면", NAV, key="nav",
-                       help="매매 순서: 텔레그램 알림 → 🟢 오늘의 매수 → 🔍 종목 상세 → 주문 → 💼 포지션 관리")
+                       help="매매 순서: 텔레그램 알림 → 🟢 오늘의 매수 → 🔍 종목 상세 → 주문 → 체결 즉시 손절 조건주문")
 if nav == "📚 참고 시장 (전문가)":
     market_choice = st.sidebar.selectbox("시장 (참고·전문가용 차트)", REF_TABS, key="nav_ref")
 elif nav == "🔍 종목 상세":
@@ -4824,7 +4833,6 @@ else:
 
 # ---------- 자금 관리: 결론 배너 · 사다리 · 포지션 관리가 함께 사용 ----------
 st.sidebar.divider()
-st.sidebar.markdown("##### 💰 자금 관리")
 def _qp_num(key, default, lo, hi):
     """주소창(?eq=...&risk=...)에 저장된 설정 읽기 — 새로고침·재방문해도 유지 (북마크 권장)"""
     try:
@@ -4843,27 +4851,16 @@ def account_rules(risk):
     return month, mdd, typical
 
 
-_eq = st.sidebar.number_input("총 투자자산 (원)", min_value=0.0, value=_qp_num("eq", 1_000_000.0, 10_000.0, 1e13), step=100_000.0,
-                              format="%.0f", key="set_eq",
-                              help="현금만이 아니라 이 전략에 쓰는 자산 전체(보유 종목 평가액 + 현금). 입금하면 늘리세요 — 수량이 자동으로 커집니다. "
-                                   "비트코인 장기 적립 자금은 빼고 넣으세요.")
-EQUITY = float(_eq) if isinstance(_eq, (int, float)) and _eq > 0 else 1_000_000.0
-_rk = st.sidebar.number_input("1회 허용 손실 (%)", min_value=0.25, max_value=5.0, value=_qp_num("risk", 2.0, 0.25, 5.0), step=0.25,
-                              format="%.2f", key="set_rk",
-                              help="손절됐을 때 총자산의 몇 %를 잃을지 (사는 금액이 아님). 검증상 2%까지가 감당 가능한 상한입니다.")
-RISK_PER_TRADE = float(_rk) if isinstance(_rk, (int, float)) and _rk > 0 else 2.0
-try:                                                # 설정을 주소창에 저장 → 이 주소를 북마크하면 다음에도 그대로
-    if st.query_params.get("eq") != f"{EQUITY:.0f}" or st.query_params.get("risk") != f"{RISK_PER_TRADE:g}":
-        st.query_params["eq"] = f"{EQUITY:.0f}"
-        st.query_params["risk"] = f"{RISK_PER_TRADE:g}"
-except Exception:
-    pass
+# 자금 설정: 🟢 오늘의 매수 화면의 '투자 자산 · 1회 손실 한도' 입력값을 주소(?eq= · ?risk=)에 저장해서 모든 화면이 같이 씀
+#   (처음 열 때 기본값 100만 원 · 2%)
+EQUITY_DEFAULT, RISK_DEFAULT = 1_000_000.0, 2.0
+EQUITY = _qp_num("eq", EQUITY_DEFAULT, 10_000.0, 1e13)
+RISK_PER_TRADE = _qp_num("risk", RISK_DEFAULT, 0.25, 5.0)
 SIZE_MODE = "v11"                                   # v1.1: 1차에 한 번에 · 2% 기준 수량 (사이드바 선택 없음)
-US_QTY_DEC = US_QTY_DEC_MAX if st.sidebar.checkbox("미국 주식 소수점 매수", value=False,
-                                                   help="토스 소수점 주문은 시장가만 돼서 '시가 + 상한 지정가' 주문과 맞지 않고, 손절 감시 주문도 확인이 필요해 기본은 꺼 둡니다.") else 0
+US_QTY_DEC = 0                                      # 미국 소수점 매수 안 함 (토스 소수점은 시장가만 → 시가 + 상한 지정가 주문과 안 맞음)
 st.sidebar.caption(f"🔖 엔진 {APP_VERSION}")
-st.sidebar.caption(f"1회 허용 손실 {RISK_PER_TRADE:g}% = ₩{EQUITY * RISK_PER_TRADE / 100:,.0f} (손절 시 잃는 돈) · 수량 = 이 금액 ÷ 1주 손실 · "
-                   "설정은 주소창에 저장돼요 — 이 페이지를 북마크하세요")
+st.sidebar.caption(f"수량 기준: 투자 자산 ₩{EQUITY:,.0f} × {RISK_PER_TRADE:g}% = ₩{EQUITY * RISK_PER_TRADE / 100:,.0f} ÷ 1주 손실 "
+                   f"(🟢 오늘의 매수 화면에서 바꾸면 종목 상세에도 똑같이 적용돼요)")
 if RISK_PER_TRADE > 2.0:
     st.sidebar.warning("1회 2%를 넘기면 검증상 수익보다 큰 낙폭·파산 위험이 더 빨리 커집니다.")
 _mh, _mdd, _typ = account_rules(RISK_PER_TRADE)
@@ -4876,11 +4873,11 @@ with st.sidebar.expander("📏 매매 규칙 v1.2 (꼭 지키기)", expanded=Fal
         f"- **실전 대상**: 국내·미국 개별주만 (ETF·레버리지·코인·원자재·상장 1년 미만은 참고)\n"
         f"- **매도 (추세 추종 A)**: 종가가 손익분기선(돌파선, 없으면 평단 + 1R) 위 마감 → 손절을 평단으로 · "
         f"그 뒤 '최근 {EXIT_TRAIL_N}봉 최고가 − {EXIT_TRAIL_ATR:g} ATR'을 종가로 깨면 다음 날 시가 전량. 부분 익절·추가 매수 없음\n"
-        f"- **관리**: 주 1회 손절선 확인 · 50거래 전에는 규칙을 바꾸지 않음\n"
+        f"- **관리**: 주 1회 + 크게 빠진 날 장 마감 후 손절선 확인 · 50거래 전에는 규칙을 바꾸지 않음\n"
         f"- **이번 달 손실 −{_mh:g}%** → 그 달 신규 매수 중단\n"
         f"- **고점 대비 −{_mdd}%** → 매매 중단하고 점검\n"
         f"- **조기 중단**: 15연속 손실 또는 누적 −16R\n"
-        f"- 입금은 '총 투자자산'만 늘리고, 매매 성적은 매매일지의 R로 따로 봐요")
+        f"- 입금하면 🟢 오늘의 매수의 '투자 자산'만 고치고, 매매 성적은 매매일지의 R로 따로 봐요")
 TF_OPTIONS = ["15분", "1시간", "4시간", "1일", "주봉", "월봉"]
 
 # ---------- 사이드바 하단: 선택한 트레이딩 룸에 맞는 매크로 지표만 표시 ----------
@@ -4930,7 +4927,537 @@ elif market_choice == "🔎 스크리너 (Screener)":
 elif market_choice == "💼 포지션 관리 (Position)":
     _sidebar_krw()
 
+elif market_choice == "🧭 시장 국면 (참고)":
+    _sidebar_krw()
+    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+
 st.sidebar.caption("조회 실패 시 N/A로 표시되며, 국면 점수에는 반영하지 않습니다.")
+
+
+# >>> REGIME BEGIN (backtest/regime_validate.py가 이 구간을 그대로 읽어 씀 — 표시는 지우지 마세요)
+# ==========================================
+# 🧭 시장 국면 (참고) v2 — 가격 지표(70%)와 매크로 지표(30%)로 상승장·조정·하락장을 판정하고,
+#    과거 하락장이 다시 온다면 이 판정이 언제 알려 줬을지 그 당시 데이터만으로 재현
+#    · 매수 판정에는 쓰지 않음 (참고용) · 기준값은 미리 고정하고 과거 결과를 보고 바꾸지 않음
+#    · 세 시장(S&P 500 · 나스닥 · 코스피)에 같은 기준을 그대로 적용 → 한 시장에만 맞춘 판정인지 교차 확인
+#    · v2 (2026-11-24): 코스피 −45%를 '상승장'으로 본 오판 수정 — 가격 70%/매크로 30% · 200일선 아래면 기울기와 무관하게 감점 ·
+#      50일선 추세 추가 · 52주 고점 대비 −20%면 상승장 금지 · 원화 강세 가산점 제거 · 국내 업종 ETF 시장 폭 · 하락장 빠른 탈출
+#      값은 모두 보편적인 상수(50·200일, −20%)만 씀. 미국으로 확인하고 코스피는 한 번만 채점
+# ==========================================
+RG_MARKETS = {"🇺🇸 S&P 500": "^GSPC", "🇺🇸 나스닥": "^IXIC", "🇰🇷 코스피": "^KS11"}
+RG_GLOBAL = ["^VIX", "^VIX3M", "HYG", "IEF", "^TNX", "^IRX", "KRW=X"]
+RG_SECTORS = ["XLK", "XLF", "XLE", "XLV", "XLY", "XLP", "XLI", "XLB", "XLU"]      # 1998년 말부터 있는 미국 업종 ETF 9개
+RG_KR_SECTORS = ["091160.KS", "091170.KS", "091180.KS", "102970.KS", "117460.KS", "117680.KS", "117700.KS", "266420.KS", "305720.KS"]
+#   KODEX 반도체 · 은행 · 자동차 · 증권 · 에너지화학 · 철강 · 건설 · 헬스케어 · 2차전지산업 (2006년~, 못 받는 ETF는 빼고 3개 이상일 때만 사용)
+RG_VERSION = "v2"         # 저장된 계산 결과(12시간)를 로직 버전별로 구분 — 로직을 바꾸면 이 값을 올리세요
+RG_W_PRICE = 0.70         # 가격 지표 묶음 비중 (나머지 0.30 = 매크로·심리 묶음)
+RG_STATE = {"BULL": ("🟢 상승장", "#2e7d32"), "NEUTRAL": ("🟡 조정·중립", "#f9a825"),
+            "RISK": ("🟠 하락장 진입 위험", "#ef6c00"), "BEAR": ("🔴 하락장", "#c62828")}
+RG_SMOOTH = 10            # 종합 점수 10일 평균 (하루짜리 흔들림 무시)
+RG_BULL, RG_RISK, RG_BEAR = 0.34, -0.20, -0.50      # 종합 점수(−1~+1) 기준: 이상 상승장 · 이하 위험 · 이하 하락장
+RG_FWD = 126              # 이후 6개월(거래일)
+RG_BEAR_DD, RG_CORR_DD = 0.20, 0.10                   # 고점 대비 −20% 이상 = 하락장 · −10~−20% = 조정
+RG_PRICE = ["장기 추세", "중기 추세", "모멘텀", "시장 폭"]
+RG_MACRO = ["공포 심리", "신용", "경기", "환율"]
+RG_RULES = [
+    ("장기 추세", "[가격] 200일선 위 + 200일선 상승(20일) → 🟢 · 위 + 하락 → ⚪ · 아래 + 하락 → 🔴 · 아래 + 아직 상승 → 🔴 절반(−0.5)"),
+    ("중기 추세", "[가격] 50일선 위 + 50일선 상승(10일) → 🟢 · 아래 + 하락 → 🔴 · 그 밖 ⚪"),
+    ("모멘텀", "[가격] 12개월(252일) 수익률 플러스 → 🟢 · 마이너스 → 🔴"),
+    ("시장 폭", "[가격] 업종 ETF 중 200일선 위 비율 60% 이상 → 🟢 · 30% 이하 → 🔴 (미국 업종 ETF 9개 / 국내 KODEX 업종 ETF, 2006년~)"),
+    ("공포 심리", "[매크로] 미국: VIX 20 미만 → 🟢 · 30 초과 또는 VIX > 3개월 VIX(역전) → 🔴 / 국내: 코스피 20일 변동성(연율) 18% 미만 → 🟢 · 30% 초과 → 🔴"),
+    ("신용", "[매크로] 하이일드 채권 ÷ 7~10년 국채 비율이 200일선 위 + 상승 → 🟢 · 아래 + 하락 → 🔴 (2007년~)"),
+    ("경기", "[매크로] 미국 10년 − 3개월 금리차 0.5%p 초과 → 🟢 · 0 미만(역전) → 🔴"),
+    ("환율", "[매크로] 원·달러가 200일선 위 + 60일 +5% 넘게 급등 → 🔴 · 그 밖 ⚪ (원화 강세 가산점 없음 · 코스피만)"),
+]
+RG_OVERRIDES = [
+    "종합 점수 = 가격 묶음 평균 × 0.7 + 매크로 묶음 평균 × 0.3 (한쪽 묶음이 없으면 있는 쪽만) → 10일 평균",
+    "52주 고점 대비 −20% 이상 빠져 있으면 점수가 높아도 🟢 상승장으로 판정하지 않음 (🟡까지만)",
+    "🔴 하락장이어도 지수가 50일선 위 + 50일선 상승(10일)이면 바로 🟡 조정·중립으로 올림 (하락장 빠른 탈출)",
+]
+
+
+@st.cache_data(ttl=43200, show_spinner=False)
+def rg_download(ver=RG_VERSION):
+    """지수·변동성·채권·금리·환율·업종 ETF의 전체 기간 일봉 종가 (12시간 저장). {티커: Series}"""
+    tick = list(RG_MARKETS.values()) + RG_GLOBAL + RG_SECTORS + RG_KR_SECTORS
+    out = {}
+    try:
+        big = yf.download(tick, period="max", interval="1d", group_by="ticker", auto_adjust=True,
+                          progress=False, threads=True, timeout=60)
+    except Exception:
+        big = None
+    for t in tick:
+        s = None
+        try:
+            if big is not None and isinstance(big.columns, pd.MultiIndex) and t in big.columns.get_level_values(0):
+                s = big[t]["Close"].dropna()
+        except Exception:
+            s = None
+        if (s is None or len(s) < 300) and t not in RG_KR_SECTORS:     # 국내 ETF는 묶음에서 못 받으면 건너뜀 (느려지지 않게)
+            try:
+                d = yf.download(t, period="max", interval="1d", auto_adjust=True, progress=False, timeout=30)
+                c = d["Close"]
+                s = (c.iloc[:, 0] if isinstance(c, pd.DataFrame) else c).dropna()
+            except Exception:
+                s = None
+        if s is not None and len(s):
+            idx = pd.DatetimeIndex(pd.to_datetime(s.index))
+            if idx.tz is not None:
+                idx = idx.tz_localize(None)                 # 현지 날짜 유지
+            out[t] = pd.Series(np.asarray(s, dtype=float), index=idx.normalize()).groupby(level=0).last()
+    return out
+
+
+def _rg_align(s, dates, lag):
+    """다른 시장 데이터를 이 시장 날짜에 맞춤. lag=True면 '전날까지 나온 값'만 씀 (코스피 날 t에는 미국 t일 종가를 아직 모름)"""
+    if s is None or s.empty:
+        return pd.Series(np.nan, index=dates)
+    s = s.copy()
+    if lag:
+        s.index = s.index + pd.Timedelta(days=1)
+    return s.reindex(s.index.union(dates)).ffill(limit=7).reindex(dates)
+
+
+def _rg_vote(bull, bear, valid):
+    v = pd.Series(0.0, index=bull.index)
+    v[bull.fillna(False).astype(bool)] = 1.0
+    v[bear.fillna(False).astype(bool)] = -1.0
+    v[~valid.fillna(False).astype(bool)] = np.nan
+    return v
+
+
+def _rg_breadth(data, tickers, dates, need):
+    """업종 ETF 중 200일선 위 비율 (그날까지 데이터만). 쓸 수 있는 ETF가 need개 미만이면 없음"""
+    ab, n_ok = pd.Series(0.0, index=dates), pd.Series(0.0, index=dates)
+    for t in tickers:
+        s = data.get(t)
+        if s is None or len(s) < 220:
+            continue
+        m200 = s.rolling(200, min_periods=200).mean()
+        a = _rg_align((s > m200).astype(float).where(m200.notna()), dates, lag=False)
+        ab += a.fillna(0)
+        n_ok += a.notna().astype(float)
+    return (ab / n_ok).where(n_ok >= need)
+
+
+def rg_build(data, mk):
+    """시장 하나의 날짜별 지표 표(votes)·값(vals)·종합 점수·상태. 모든 계산은 그날까지의 데이터만 사용"""
+    px = data.get(RG_MARKETS[mk])
+    if px is None or len(px) < 300:
+        return None
+    px = px[px > 0]
+    dates = px.index
+    kr = mk.endswith("코스피")
+    g = {t: _rg_align(data.get(t), dates, lag=kr) for t in RG_GLOBAL}
+    votes, vals = pd.DataFrame(index=dates), pd.DataFrame(index=dates)
+    ma = px.rolling(200, min_periods=200).mean()
+    sl = ma / ma.shift(20) - 1
+    lt = pd.Series(0.0, index=dates)
+    lt[(px > ma) & (sl > 0)] = 1.0
+    lt[(px < ma) & (sl < 0)] = -1.0
+    lt[(px < ma) & (sl >= 0)] = -0.5                     # 200일선이 아직 올라가도 그 아래면 감점 (폭등 뒤 폭락 대비)
+    votes["장기 추세"] = lt.where(ma.notna() & sl.notna())
+    vals["장기 추세"] = (px / ma - 1) * 100
+    m50 = px.rolling(50, min_periods=50).mean()
+    s50 = m50 / m50.shift(10) - 1
+    votes["중기 추세"] = _rg_vote((px > m50) & (s50 > 0), (px < m50) & (s50 < 0), m50.notna() & s50.notna())
+    vals["중기 추세"] = (px / m50 - 1) * 100
+    r12 = px / px.shift(252) - 1
+    votes["모멘텀"] = _rg_vote(r12 > 0, r12 < 0, r12.notna())
+    vals["모멘텀"] = r12 * 100
+    share = _rg_breadth(data, RG_KR_SECTORS, dates, 3) if kr else _rg_breadth(data, RG_SECTORS, dates, 6)
+    votes["시장 폭"] = _rg_vote(share >= 0.6, share <= 0.3, share.notna())
+    vals["시장 폭"] = share * 100
+    if not kr:
+        vix, v3 = g["^VIX"], g["^VIX3M"]
+        inv = (vix / v3 > 1.0) & v3.notna()
+        votes["공포 심리"] = _rg_vote((vix < 20) & ~inv, (vix > 30) | inv, vix.notna())
+        vals["공포 심리"] = vix
+    else:
+        rv = np.log(px).diff().rolling(20, min_periods=20).std() * np.sqrt(252)
+        votes["공포 심리"] = _rg_vote(rv < 0.18, rv > 0.30, rv.notna())
+        vals["공포 심리"] = rv * 100
+    cr = g["HYG"] / g["IEF"]
+    cma = cr.rolling(200, min_periods=200).mean()
+    csl = cma / cma.shift(20) - 1
+    votes["신용"] = _rg_vote((cr > cma) & (csl > 0), (cr < cma) & (csl < 0), cma.notna() & csl.notna())
+    vals["신용"] = (cr / cma - 1) * 100
+    spr = g["^TNX"] - g["^IRX"]
+    votes["경기"] = _rg_vote(spr > 0.5, spr < 0, spr.notna())
+    vals["경기"] = spr
+    if kr:
+        fx = g["KRW=X"]
+        fma = fx.rolling(200, min_periods=200).mean()
+        f60 = fx / fx.shift(60) - 1
+        votes["환율"] = _rg_vote(pd.Series(False, index=dates), (fx > fma) & (f60 > 0.05), fma.notna() & f60.notna())
+        vals["환율"] = f60 * 100
+    pv = votes[[c for c in RG_PRICE if c in votes]].mean(axis=1, skipna=True)
+    mv = votes[[c for c in RG_MACRO if c in votes]].mean(axis=1, skipna=True)
+    raw = (RG_W_PRICE * pv + (1 - RG_W_PRICE) * mv).where(pv.notna() & mv.notna(), pv.fillna(mv))
+    n_av = votes.notna().sum(axis=1)
+    raw = raw.where(n_av >= 2)
+    score = raw.rolling(RG_SMOOTH, min_periods=1).mean().where(raw.notna())
+    st_ = np.where(score >= RG_BULL, "BULL", np.where(score <= RG_BEAR, "BEAR", np.where(score <= RG_RISK, "RISK", "NEUTRAL")))
+    dd52 = px / px.rolling(252, min_periods=1).max() - 1
+    st_ = np.where((st_ == "BULL") & (dd52 <= -RG_BEAR_DD).to_numpy(), "NEUTRAL", st_)          # −20% 넘게 빠져 있으면 상승장 금지
+    fast = ((px > m50) & (s50 > 0)).to_numpy()
+    st_ = np.where((st_ == "BEAR") & fast, "NEUTRAL", st_)                                      # 하락장 빠른 탈출
+    state = pd.Series(st_, index=dates).where(score.notna())
+    dd = px / px.cummax() - 1
+    return dict(px=px, votes=votes, vals=vals, score=score, state=state, n_av=n_av, dd=dd, dd52=dd52)
+
+
+def rg_episodes(px, min_dd=RG_CORR_DD):
+    """고점 → 바닥 → 고점 회복 한 바퀴씩. 고점 대비 min_dd 이상 빠진 구간만 (마지막은 진행 중일 수 있음)"""
+    v, ix = px.to_numpy(float), px.index
+    eps, pk_i, tr_i = [], 0, 0
+    for i in range(1, len(v)):
+        if v[i] >= v[pk_i]:
+            if v[tr_i] / v[pk_i] - 1 <= -min_dd:
+                eps.append(dict(peak=ix[pk_i], trough=ix[tr_i], rec=ix[i], dd=v[tr_i] / v[pk_i] - 1))
+            pk_i = tr_i = i
+        elif v[i] < v[tr_i]:
+            tr_i = i
+    if v[tr_i] / v[pk_i] - 1 <= -min_dd:
+        eps.append(dict(peak=ix[pk_i], trough=ix[tr_i], rec=None, dd=v[tr_i] / v[pk_i] - 1))
+    return eps
+
+
+def rg_replay(b, ep):
+    """과거 하락(조정) 구간 하나를 그 당시 판정으로 재현"""
+    px, st_ = b["px"], b["state"]
+    end = ep["rec"] or px.index[-1]
+    seg = st_.loc[ep["peak"]:end]
+    pk_px, tr_px = px.loc[ep["peak"]], px.loc[ep["trough"]]
+
+    def first(states, start, stop=None):
+        s = st_.loc[start:stop] if stop is not None else st_.loc[start:]
+        hit = s[s.isin(states)]
+        return hit.index[0] if len(hit) else None
+
+    fb = first({"BEAR"}, ep["peak"], end)
+    fr = first({"RISK", "BEAR"}, ep["peak"], end)
+    g_after_tr = first({"BULL"}, ep["trough"] + pd.Timedelta(days=1))
+    n_after_tr = first({"NEUTRAL", "BULL"}, ep["trough"] + pd.Timedelta(days=1))
+    g_after_fb = first({"BULL"}, fb + pd.Timedelta(days=1)) if fb is not None else None
+    out = dict(peak=ep["peak"], trough=ep["trough"], rec=ep["rec"], dd=ep["dd"], ongoing=ep["rec"] is None,
+               state_at_peak=st_.get(ep["peak"]), n_ind=int(b["n_av"].get(ep["peak"], 0)), known=seg.notna().any(),
+               fb=fb, fr=fr, g=g_after_tr)
+    for k, f in (("fb", fb), ("fr", fr)):
+        if f is not None:
+            out[k + "_days"] = (f - ep["peak"]).days
+            out[k + "_dd"] = px.loc[f] / pk_px - 1
+            out[k + "_before_trough"] = f <= ep["trough"]
+            out[k + "_avoid"] = (tr_px / px.loc[f] - 1) if f <= ep["trough"] else None
+    if g_after_tr is not None:
+        out["g_days"] = (g_after_tr - ep["trough"]).days
+        out["g_gain"] = px.loc[g_after_tr] / tr_px - 1
+    if n_after_tr is not None and fr is not None:
+        out["n_days"] = (n_after_tr - ep["trough"]).days
+        out["n_gain"] = px.loc[n_after_tr] / tr_px - 1
+    if fb is not None and g_after_fb is not None:
+        out["whipsaw"] = px.loc[g_after_fb] / px.loc[fb] - 1       # 🔴에 팔고 🟢에 다시 샀다면 (+면 더 비싸게 다시 산 것)
+    return out
+
+
+def rg_base_rates(b):
+    """상태별: 이후 6개월 평균 수익률 · 6개월 안에 −20% 넘게 빠질 확률 · 그 상태였던 날 비율"""
+    px, st_ = b["px"], b["state"]
+    v = px.to_numpy(float)
+    n = len(v)
+    fwd = np.full(n, np.nan)
+    fmin = np.full(n, np.nan)
+    for i in range(n - RG_FWD):
+        fwd[i] = v[i + RG_FWD] / v[i] - 1
+        fmin[i] = v[i + 1:i + RG_FWD + 1].min() / v[i] - 1
+    df = pd.DataFrame(dict(state=st_.to_numpy(), fwd=fwd, crash=fmin <= -RG_BEAR_DD)).dropna(subset=["state", "fwd"])
+    rows = []
+    for k, (lab, _c) in RG_STATE.items():
+        x = df[df["state"] == k]
+        rows.append({"상태": lab, "날 비율": f"{len(x) / max(1, len(df)) * 100:.0f}%",
+                     "이후 6개월 평균 수익률": f"{x['fwd'].mean() * 100:+.1f}%" if len(x) else "-",
+                     "6개월 안에 −20% 넘게 빠질 확률": f"{x['crash'].mean() * 100:.0f}%" if len(x) else "-", "날 수": len(x)})
+    rows.append({"상태": "전체 (비교 기준)", "날 비율": "100%", "이후 6개월 평균 수익률": f"{df['fwd'].mean() * 100:+.1f}%",
+                 "6개월 안에 −20% 넘게 빠질 확률": f"{df['crash'].mean() * 100:.0f}%", "날 수": len(df)})
+    return pd.DataFrame(rows)
+
+
+@st.cache_data(ttl=43200, show_spinner=False)
+def rg_analyze(mk, ver=RG_VERSION):
+    data = rg_download(ver)
+    b = rg_build(data, mk)
+    if b is None:
+        return None
+    eps = [rg_replay(b, e) for e in rg_episodes(b["px"])]
+    return dict(b=b, eps=eps, base=rg_base_rates(b), avail={t: (data[t].index[0] if t in data else None)
+                                                            for t in list(RG_MARKETS.values()) + RG_GLOBAL})
+
+
+def _rg_pct(x, d=0):
+    return "-" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x * 100:+.{d}f}%"
+
+
+def _rg_vote_icon(v):
+    return "⚪ 없음" if v is None or not np.isfinite(v) else ("🟢" if v > 0 else "🔴" if v <= -1 else "🔴 절반" if v < 0 else "⚪")
+
+
+def _rg_now_text(k, x, kr=False):
+    if x is None or not np.isfinite(x):
+        return "-"
+    return {"장기 추세": f"200일선 대비 {x:+.1f}%", "중기 추세": f"50일선 대비 {x:+.1f}%", "모멘텀": f"12개월 {x:+.1f}%",
+            "시장 폭": f"200일선 위 업종 {x:.0f}%",
+            "공포 심리": (f"20일 변동성 {x:.0f}%" if kr else f"VIX {x:.1f}"), "신용": f"비율 200일선 대비 {x:+.1f}%",
+            "경기": f"금리차 {x:+.2f}%p", "환율": f"60일 {x:+.1f}%"}.get(k, f"{x:.2f}")
+
+
+RG_SHORT = {"BULL": "큰 하락 신호 없음", "NEUTRAL": "오르내리는 구간 · 하락장 신호는 아직", "RISK": "하락장 위험 신호가 여러 개", "BEAR": "하락장 신호가 대부분 켜짐"}
+RG_PLAIN = {
+    "BULL": "가격 흐름, 투자 심리, 경제 신호가 대체로 좋아요. 큰 하락장 신호는 보이지 않아요.",
+    "NEUTRAL": "좋은 신호와 나쁜 신호가 섞여 있어요. 쉬어 가거나 조정받는 구간이고, 아직 큰 하락장 신호는 아니에요.",
+    "RISK": "하락장으로 이어질 수 있는 신호가 여러 개 켜졌어요. 과거에는 이 단계에서 더 빠진 경우도, 다시 회복한 경우도 있었어요.",
+    "BEAR": "하락장 신호가 대부분 켜졌어요. 과거에는 이런 때 추가 하락이 잦았어요 (아래 ③ 참고).",
+}
+
+
+def rg_groups(b, mk):
+    """지표 8개를 세 묶음(가격 흐름 · 투자 심리 · 경제·돈 흐름)의 쉬운 말로"""
+    last = b["votes"].index[-1]
+    v, x = b["votes"].loc[last], b["vals"].loc[last]
+    kr = mk.endswith("코스피")
+
+    def ok(k):
+        return k in v and np.isfinite(v[k])
+
+    def word(avg, words):
+        """화면 문구용: 평균이 +0.5 이상(절반 넘게 좋음)이어야 좋음, −0.5 이하여야 나쁨 — 하나만 좋거나 나빠서는 단정하지 않음"""
+        if avg is None or not np.isfinite(avg):
+            return "⚪", "정보 없음"
+        return ("🟢", words[0]) if avg >= 0.5 else (("🔴", words[2]) if avg <= -0.5 else ("🟡", words[1]))
+
+    def tally(vs):
+        return f"🟢 {sum(1 for a in vs if a > 0)} · ⚪ {sum(1 for a in vs if a == 0)} · 🔴 {sum(1 for a in vs if a < 0)}"
+
+    pv = [v[k] for k in RG_PRICE if ok(k)]
+    why = []
+    if ok("장기 추세"):
+        why.append(f"200일(약 10개월) 평균보다 {'위' if x['장기 추세'] > 0 else '아래'} ({x['장기 추세']:+.0f}%)")
+    if ok("중기 추세"):
+        why.append(f"50일(약 2개월) 평균보다 {'위' if x['중기 추세'] > 0 else '아래'}")
+    if ok("모멘텀"):
+        why.append(f"1년 전보다 {x['모멘텀']:+.0f}%")
+    if ok("시장 폭"):
+        why.append(f"업종 {x['시장 폭']:.0f}%가 상승 추세")
+    i1, w1 = word(np.mean(pv) if pv else None, ("좋음", "보통", "나쁨"))
+    if pv:
+        why.insert(0, f"[{tally(pv)}]")
+    if ok("공포 심리"):
+        f = v["공포 심리"]
+        i2, w2 = ("🟢", "차분함") if f > 0 else (("🔴", "공포") if f < 0 else ("🟡", "다소 불안"))
+        why2 = (f"하루 출렁임(20일 기준, 연율) {x['공포 심리']:.0f}% — 18% 아래면 차분, 30% 위면 공포" if kr
+                else f"공포 지수(VIX) {x['공포 심리']:.0f} — 20 아래면 차분, 30 위면 공포")
+    else:
+        i2, w2, why2 = "⚪", "정보 없음", "-"
+    mv = [v[k] for k in ("신용", "경기", "환율") if ok(k)]
+    why3 = []
+    if ok("신용"):
+        why3.append("회사채 시장 " + ("안정" if v["신용"] > 0 else "불안" if v["신용"] < 0 else "보통"))
+    if ok("경기"):
+        why3.append("장단기 금리 " + ("정상" if v["경기"] > 0 else "역전(경기 둔화 신호)" if v["경기"] < 0 else "평평함"))
+    if ok("환율"):
+        why3.append("원·달러 " + ("급등(외국인 이탈 압력)" if v["환율"] < 0 else "급등 없음"))
+    i3, w3 = word(np.mean(mv) if mv else None, ("안정", "보통", "위험"))
+    if mv:
+        why3.insert(0, f"[{tally(mv)}]")
+    return [("📈 가격 흐름", i1, w1, " · ".join(why) or "-"), ("😨 투자 심리", i2, w2, why2),
+            ("🏦 경제·돈 흐름", i3, w3, " · ".join(why3) or "-")]
+
+
+def rg_trust(r, mk):
+    """과거 재현 결과를 쉬운 문장 몇 줄로"""
+    eps = r["eps"]
+    bears = [e for e in eps if e["dd"] <= -RG_BEAR_DD and e["known"] and not e["ongoing"]]
+    caught = [e for e in bears if e["fb"] is not None and e.get("fb_before_trough")]
+    corr = [e for e in eps if -RG_BEAR_DD < e["dd"] <= -RG_CORR_DD and e["known"] and not e["ongoing"]]
+    fa = sum(1 for e in corr if e["fb"] is not None)
+    L = []
+    if bears:
+        L.append(f"- 과거 하락장(20% 넘게 빠진 때) **{len(bears)}번 중 {len(caught)}번**을 바닥 전에 🔴로 알려 줬어요.")
+        if caught:
+            L.append(f"- 다만 **늦게** 알려 줘요: 보통 최고점에서 **{abs(np.median([e['fb_dd'] for e in caught])) * 100:.0f}% 빠진 뒤** "
+                     f"(약 {np.median([e['fb_days'] for e in caught]) / 30:.0f}개월 뒤)에 떴고, 그 뒤로 **{abs(np.median([e['fb_avoid'] for e in caught])) * 100:.0f}% 더** 빠졌어요.")
+    if corr:
+        L.append(f"- 하락장이 아니었던 조정 {len(corr)}번 중 **{fa}번은 잘못 🔴**를 띄웠어요.")
+    try:
+        tb = r["base"].set_index("상태")
+        pb = tb.at[RG_STATE["BEAR"][0], "6개월 안에 −20% 넘게 빠질 확률"]
+        pa = tb.at["전체 (비교 기준)", "6개월 안에 −20% 넘게 빠질 확률"]
+        L.append(f"- 🔴일 때 그 뒤 6개월 안에 20% 넘게 더 빠진 경우 **{pb}** (평소 {pa}).")
+    except Exception:
+        pass
+    L.append("- 👉 **한마디로**: 하락장의 시작이나 바닥을 맞히는 도구는 아니에요. '지금 위험이 큰 구간인지'를 조금 늦게라도 알려 주는 참고 신호예요.")
+    if mk.endswith("코스피"):
+        L.append("- ※ 코스피는 2026년 오판을 보고 고친 판정이라, 과거 성적이 실제보다 좋아 보일 수 있어요.")
+    return L
+
+
+def render_regime():
+    st.title("🧭 시장 국면 (참고)")
+    st.caption("주식시장이 지금 **오르는 시기인지, 쉬어 가는 시기인지, 크게 빠지는 시기인지**를 신호등으로 보여 줘요. "
+               "**참고용**이에요 — 🟢 1차 매수 신호와 매매 규칙은 이 화면과 상관없이 그대로예요.")
+    with st.spinner("지수·채권·금리·환율 전체 기간 데이터를 불러오는 중... (처음 한 번 1~2분 · 12시간 저장)"):
+        res = {mk: rg_analyze(mk, RG_VERSION) for mk in RG_MARKETS}
+    if not any(res.values()):
+        st.error("지수 데이터를 받지 못했어요. 잠시 뒤 다시 열어 주세요.")
+        return
+    cols = st.columns(len(RG_MARKETS))
+    for c, (mk, r) in zip(cols, res.items()):
+        with c:
+            if not r:
+                st.warning(f"{mk}: 데이터 없음")
+                continue
+            b = r["b"]
+            k = b["state"].dropna().iloc[-1]
+            lab, colr = RG_STATE[k]
+            since = b["state"][b["state"] != k].last_valid_index()
+            days = (b["state"].index[-1] - since).days if since is not None else None
+            st.markdown(f"<div style='background:{colr};padding:12px 14px;border-radius:12px;color:white'>"
+                        f"<div style='font-size:0.9em;opacity:0.9'>{mk} · {b['px'].index[-1]:%m/%d}</div>"
+                        f"<div style='font-size:1.35em;font-weight:700'>{lab}</div>"
+                        f"<div style='font-size:0.9em'>{RG_SHORT[k]}</div>"
+                        f"<div style='font-size:0.8em;opacity:0.9'>최고점 대비 {b['dd'].iloc[-1] * 100:.0f}%"
+                        + (f" · {days}일째" if days is not None else "") + "</div></div>", unsafe_allow_html=True)
+    st.write("")
+    mk = st.radio("어느 시장을 볼까요?", list(RG_MARKETS), horizontal=True, key="rg_mk")
+    r = res.get(mk)
+    if not r:
+        st.warning("이 시장 데이터를 받지 못했어요.")
+        return
+    b, eps = r["b"], r["eps"]
+
+    k_now = b["state"].dropna().iloc[-1]
+    lab_now, col_now = RG_STATE[k_now]
+    dd_all, dd52 = b["dd"].iloc[-1], b["dd52"].iloc[-1]
+    st.subheader("① 지금 상태")
+    st.markdown(f"<div style='border-left:6px solid {col_now};padding:10px 14px;background:rgba(127,127,127,0.08);border-radius:6px'>"
+                f"<div style='font-size:1.2em;font-weight:700'>{mk} — {lab_now}</div>"
+                f"<div style='margin-top:4px'>{RG_PLAIN[k_now]}</div>"
+                f"<div style='margin-top:6px;opacity:0.8;font-size:0.9em'>지금 지수는 역대 최고점보다 {abs(dd_all) * 100:.0f}% · "
+                f"최근 1년 최고점보다 {abs(dd52) * 100:.0f}% 아래에 있어요.</div></div>", unsafe_allow_html=True)
+    if dd52 <= -RG_BEAR_DD and k_now != "BEAR":
+        st.caption("※ 1년 최고점보다 20% 넘게 빠져 있어서, 다른 지표가 좋아 보여도 '상승장'으로는 판정하지 않아요.")
+
+    st.subheader("② 왜 이렇게 판단했나요?")
+    for col, (title, icon, word, why) in zip(st.columns(3), rg_groups(b, mk)):
+        with col:
+            st.markdown(f"**{title}**")
+            st.markdown(f"#### {icon} {word}")
+            st.caption(why)
+    st.caption("세 가지 중 **가격 흐름을 가장 크게(70%)** 보고, 투자 심리와 경제·돈 흐름은 나머지(30%)로 봐요.")
+
+    st.subheader("③ 이 판정, 믿을 만한가요?")
+    for line in rg_trust(r, mk):
+        st.markdown(line)
+
+    st.subheader("④ 지난 흐름 한눈에 보기")
+    w = pd.DataFrame(dict(px=b["px"], st=b["state"])).resample("W-FRI").last().dropna(subset=["px"])
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.84, 0.16], vertical_spacing=0.03)
+    fig.add_trace(go.Scatter(x=w.index, y=w["px"], mode="lines", line=dict(color="#90caf9", width=1.4), name=mk.split(" ", 1)[-1]), row=1, col=1)
+    for k, (lab, colr) in RG_STATE.items():
+        m = w["st"] == k
+        fig.add_trace(go.Bar(x=w.index[m], y=[1] * int(m.sum()), marker_color=colr, name=lab, width=7 * 24 * 3600 * 1000), row=2, col=1)
+    for e in eps:
+        if e["dd"] <= -RG_BEAR_DD:
+            fig.add_vrect(x0=e["peak"], x1=e["trough"], fillcolor="rgba(198,40,40,0.10)", line_width=0, row=1, col=1)
+    fig.update_yaxes(type="log", row=1, col=1)
+    fig.update_yaxes(visible=False, row=2, col=1)
+    fig.update_layout(height=460, margin=dict(l=10, r=10, t=10, b=10), barmode="stack", bargap=0,
+                      legend=dict(orientation="h", y=-0.12), template="plotly_dark")
+    st.plotly_chart(fig, width="stretch")
+    st.caption("위 선 = 지수 · 옅은 빨간 칸 = 실제로 20% 넘게 빠졌던 하락장 · 아래 색 띠 = 그 주에 이 화면이 내렸을 판정. "
+               "빨간 칸에서 아래 띠가 🔴·🟠으로 바뀌었는지 보면 얼마나 잘 맞았는지 알 수 있어요.")
+
+    st.write("")
+    with st.expander("🔬 전문가용 — 지표 8개 · 과거 하락장 전체 기록 · 헛경보 · 통계 · 기준"):
+        st.markdown("##### 지표 8개 하나하나")
+        last = b["votes"].index[-1]
+        rule = dict(RG_RULES)
+        rows = [{"지표": ("가격 · " if k in RG_PRICE else "매크로 · ") + k, "판정": _rg_vote_icon(b["votes"].at[last, k]), "지금 값": _rg_now_text(k, b["vals"].at[last, k], mk.endswith("코스피")),
+                 "기준": rule.get(k, "")} for k in b["votes"].columns]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.caption(f"종합 점수 = 가격 묶음 평균 × {RG_W_PRICE:.1f} + 매크로 묶음 평균 × {1 - RG_W_PRICE:.1f} (🟢 +1 · ⚪ 0 · 🔴 −1)를 {RG_SMOOTH}일 평균 · "
+                   f"{RG_BULL:+.2f} 이상 상승장 · {RG_RISK:+.2f} 이하 하락장 진입 위험 · {RG_BEAR:+.2f} 이하 하락장 · 그 사이 조정·중립 · "
+                   + (f"52주 고점 대비 {b['dd52'].iloc[-1] * 100:.1f}%" + (" → −20% 넘게 빠져 있어 상승장 판정 금지 중. " if b['dd52'].iloc[-1] <= -RG_BEAR_DD else ". ") if 'dd52' in b else "")
+                   + ("코스피는 미국 데이터를 하루 늦게 반영해요 (코스피 장 마감 때는 그날 미국 종가를 아직 모르므로)." if mk.endswith("코스피") else ""))
+
+        st.markdown("##### 과거 하락장 기록 — 그때 이 판정이 언제 알려 줬나")
+        st.caption("검증 순서: 미국(S&P 500 · 나스닥)으로 먼저 확인하고, 코스피는 설계를 바꾸지 않고 한 번만 채점해요. "
+                   "단, v2 수정은 코스피 2026년 오판을 보고 나온 것이라 코스피 결과(특히 2026년)는 할인해서 보세요. 1999~2000년 코스피가 더 깨끗한 시험이에요.")
+        bears = [e for e in eps if e["dd"] <= -RG_BEAR_DD]
+        if not bears:
+            st.info("데이터 기간 안에 −20% 넘는 하락장이 없어요.")
+        else:
+            rows = []
+            for e in bears:
+                if not e["known"]:
+                    rows.append({"하락장": f"{e['peak']:%Y-%m} → {e['trough']:%Y-%m}", "고점 → 바닥": _rg_pct(e["dd"]),
+                                 "🔴 하락장 판정": "지표 계산 전 (데이터 부족)", "판정 때 이미 빠진 폭": "-", "판정 뒤 바닥까지 더 빠진 폭": "-",
+                                 "🟠 위험 판정": "-", "🟡 회복 (바닥 후)": "-", "🟢 복귀 (바닥 후)": "-", "쓸 수 있던 지표": e["n_ind"]})
+                    continue
+                fb = (f"{e['fb']:%Y-%m-%d} (고점 +{e['fb_days']}일)" + ("" if e.get("fb_before_trough") else " · 바닥 뒤")) if e["fb"] is not None else "❌ 안 뜸"
+                fr = f"고점 +{e['fr_days']}일 ({_rg_pct(e['fr_dd'])})" if e["fr"] is not None else "❌ 안 뜸"
+                g = f"+{e['g_days']}일 (바닥 대비 {_rg_pct(e['g_gain'])})" if e.get("g") is not None else ("진행 중" if e["ongoing"] else "아직 없음")
+                nv = f"+{e['n_days']}일 ({_rg_pct(e['n_gain'])})" if e.get("n_days") is not None else "-"
+                rows.append({"하락장": f"{e['peak']:%Y-%m} → {e['trough']:%Y-%m}" + (" (진행 중)" if e["ongoing"] else ""),
+                             "고점 → 바닥": _rg_pct(e["dd"]), "🔴 하락장 판정": fb,
+                             "판정 때 이미 빠진 폭": _rg_pct(e.get("fb_dd")), "판정 뒤 바닥까지 더 빠진 폭": _rg_pct(e.get("fb_avoid")),
+                             "🟠 위험 판정": fr, "🟡 회복 (바닥 후)": nv, "🟢 복귀 (바닥 후)": g, "쓸 수 있던 지표": e["n_ind"]})
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            ev = [e for e in bears if e["known"] and not e["ongoing"]]
+            caught = [e for e in ev if e["fb"] is not None and e.get("fb_before_trough")]
+            if ev:
+                md = np.median([e["fb_days"] for e in caught]) if caught else None
+                mdd = np.median([e["fb_dd"] for e in caught]) if caught else None
+                mav = np.median([e["fb_avoid"] for e in caught]) if caught else None
+                st.markdown(f"**요약: 끝난 하락장 {len(ev)}번 중 {len(caught)}번을 바닥 전에 🔴로 잡았어요.** "
+                            + (f"잡은 경우 고점에서 중간 {md:.0f}일 뒤 · 그때 이미 {mdd * 100:.0f}% 빠진 상태 · "
+                               f"그 뒤 바닥까지 {mav * 100:.0f}% 더 빠짐 — 🔴에 팔았다면 피할 수 있었던 폭." if caught else ""))
+            st.caption("판정 때 이미 빠진 폭이 크면 '늦게 알려 준' 것이고, 판정 뒤 더 빠진 폭이 크면 '쓸모 있게 알려 준' 것이에요. "
+                       "🟡 회복은 🟠/🔴 뒤 바닥을 지나 처음 조정·중립 이상이 된 날, 🟢 복귀는 상승장이 다시 뜬 날 — 바닥보다 한참 늦으면 반등 초반을 놓친다는 뜻이에요.")
+
+        st.markdown("##### 헛경보 기록 — 하락장이 아니었던 조정(−10~−20%)에서 🔴가 떴나")
+        corr = [e for e in eps if -RG_BEAR_DD < e["dd"] <= -RG_CORR_DD and e["known"]]
+        if corr:
+            rows = [{"조정": f"{e['peak']:%Y-%m} → {e['trough']:%Y-%m}" + (" (진행 중)" if e["ongoing"] else ""), "고점 → 바닥": _rg_pct(e["dd"]),
+                     "🔴 판정": (f"떴음 (고점 +{e['fb_days']}일)" if e["fb"] is not None else "안 뜸 ✅"),
+                     "🔴에 팔고 🟢에 다시 샀다면": (_rg_pct(e.get("whipsaw"), 1) + (" 비싸게 재매수" if (e.get("whipsaw") or 0) > 0 else " 싸게 재매수"))
+                     if e.get("whipsaw") is not None else "-"} for e in corr]
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            fa = sum(1 for e in corr if e["fb"] is not None)
+            st.markdown(f"**조정 {len(corr)}번 중 {fa}번 🔴 헛경보.** 헛경보가 많으면 하락장을 잘 잡아도 쓸모가 떨어져요.")
+        else:
+            st.info("판정할 수 있는 조정 구간이 없어요.")
+
+        st.markdown("##### 상태별 이후 6개월 (전체 기간 통계)")
+        st.dataframe(r["base"], hide_index=True, width="stretch")
+        st.caption("상태가 🔴일 때 '6개월 안에 −20% 넘게 빠질 확률'이 전체 평균보다 뚜렷이 높아야 쓸모 있는 판정이에요. "
+                   "평균 수익률이 🔴에서 오히려 높게 나오면, 하락장 판정이 주로 바닥 근처에서 뜬다는 뜻이에요.")
+
+        st.markdown("##### 지표 기준과 한계")
+        if True:
+            for k, txt in RG_RULES:
+                st.markdown(f"- **{k}**: {txt}")
+            for txt in RG_OVERRIDES:
+                st.markdown(f"- {txt}")
+            n_kr = sum(1 for t in RG_KR_SECTORS if t in rg_download(RG_VERSION))
+            st.markdown(f"- 국내 업종 ETF: {n_kr}/{len(RG_KR_SECTORS)}개 받음 (3개 이상일 때 시장 폭에 사용)")
+            av = r["avail"]
+            st.markdown("- **데이터 시작**: " + " · ".join(f"{t} {d:%Y}" for t, d in av.items() if d is not None)
+                        + " — 오래된 하락장일수록 쓸 수 있는 지표가 적어요 ('쓸 수 있던 지표' 열).")
+            st.markdown("- 이런 지표는 **늦게 반응**해요. 하락장 초입과 바닥을 맞히는 게 아니라 '위험이 높은 구간'을 알려 주는 정도예요.\n"
+                        "- 하락장을 −20%로 정의했기 때문에, 판정이 그보다 늦게 뜨는 경우가 많을 수 있어요 (표의 '이미 빠진 폭').\n"
+                        "- 국내 변동성 지수(VKOSPI)와 외국인 수급은 안정적으로 받을 수 없어 코스피 20일 변동성 · 원·달러로 대신해요.\n"
+                        "- 매수 판정(🟢 1차)에는 전혀 쓰지 않아요. 나중에 '하락장일 때 1회 위험 2% → 1%' 같은 규칙에 쓰려면 백테스트로 먼저 검증해야 해요.")
+# <<< REGIME END
 
 
 # ==========================================
@@ -5384,6 +5911,12 @@ elif market_choice == "🔰 쉬운 보기 (Beginner)":
 # ==========================================
 # 6-0. 🌊 글로벌 자금 흐름 (어디로 돈이 몰리는가 → 그 안에서 싸게 살 곳)
 # ==========================================
+elif market_choice == "🧭 시장 국면 (참고)":
+    try:
+        render_regime()
+    except Exception as e:
+        st.error(f"시장 국면 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
+
 elif market_choice == "🌊 자금 흐름 (Money Flow)":
     st.title("🌊 글로벌 자금 흐름")
     st.caption("업종 · 테마 · 국가 · 자산 ETF를 같은 달러 기준으로 비교해 큰돈이 어디로 움직이는지 봅니다. "
