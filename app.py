@@ -4679,8 +4679,7 @@ def _scan_all_markets():
 
 def render_today():
     st.title("🟢 오늘의 매수")
-    st.caption("텔레그램 알림과 같은 기준이에요 — 전 시장에서 **1차 매수가 유효한 실전 대상 개별주**만 보여 주고, "
-               "수량은 아래 **투자 자산 × 1회 손실 한도 ÷ 1주 손실**로 계산해요.")
+    st.caption("텔레그램 알림과 같은 기준이에요 — 전 시장에서 **1차 매수가 유효한 실전 대상 개별주**만 보여 줘요.")
     if EXPANDED:
         n_kr = sum(1 for v in EXPANDED.values() if v == "KR")
         st.caption(f"📚 확장 종목 {len(EXPANDED)}개(국내 {n_kr} · 미국 {len(EXPANDED) - n_kr})도 함께 훑어요 — "
@@ -4692,30 +4691,15 @@ def render_today():
         hold0 = [x for x in str(st.query_params.get("hold", "")).split(",") if x]
     except Exception:
         hold0 = []
-    c1, c2, c3 = st.columns([2, 1, 1])
-    with c1:
-        held = st.multiselect("보유 중인 종목 (자리·섹터 계산용)", list(opts), default=[k for k, t in opts.items() if t in hold0], key="today_hold")
-    with c2:
-        cash = st.number_input("투자 자산 (원)", min_value=0.0, value=EQUITY, step=10_000.0, format="%.0f", key="today_cash",
-                               help="지금 이 전략에 쓸 수 있는 돈. 손실 한도와 '살 수 있는 금액'을 모두 이 값으로 계산해요. "
-                                    "보유 종목이 있으면 남은 현금만 넣으세요 (그만큼 수량이 보수적으로 줄어요).")
-    with c3:
-        rk = st.number_input("1회 손실 한도 (%)", min_value=0.25, max_value=5.0, value=float(RISK_PER_TRADE), step=0.25, format="%.2f",
-                             key="today_risk", help="손절됐을 때 투자 자산의 몇 %를 잃을지 (사는 금액이 아님). 검증상 2%까지가 상한이에요.")
+    held = st.multiselect("보유 중인 종목 (자리·섹터 계산용)", list(opts), default=[k for k, t in opts.items() if t in hold0], key="today_hold")
     held = held if isinstance(held, list) else []
-    cash = float(cash) if isinstance(cash, (int, float)) and cash > 0 else EQUITY
-    rk = float(rk) if isinstance(rk, (int, float)) and rk > 0 else RISK_PER_TRADE
     held_t = [opts[k] for k in held if k in opts]
     held_sec = {uidx[t][0] for t in held_t}
     slots = max(0, 3 - len(held_t))
     try:
-        hv, cv, rv = ",".join(held_t), f"{cash:.0f}", f"{rk:g}"
+        hv = ",".join(held_t)
         if st.query_params.get("hold", "") != hv:
             st.query_params["hold"] = hv
-        if st.query_params.get("eq") != cv:               # 종목 상세의 수량도 같은 값으로 (주소에 저장 → 새로고침해도 유지)
-            st.query_params["eq"] = cv
-        if st.query_params.get("risk") != rv:
-            st.query_params["risk"] = rv
     except Exception:
         pass
     b1, b2 = st.columns([1, 2])
@@ -4724,11 +4708,10 @@ def render_today():
             _scan_all_markets()
     frames = [pd.DataFrame(st.session_state[f"easy_rows_{mk}"]) for mk in SCREEN_UNIVERSE if st.session_state.get(f"easy_rows_{mk}")]
     with b2:
-        st.caption(f"보유 {len(held_t)}종목 · 남은 자리 **{slots}개** · 투자 자산 ₩{cash:,.0f} × {rk:g}% = 1회 손실 한도 **₩{cash * rk / 100:,.0f}**"
-                   + (" · ⚠️ 2%를 넘기면 검증상 낙폭이 빠르게 커져요" if rk > 2 else "")
+        st.caption(f"보유 {len(held_t)}종목 · 남은 자리 **{slots}개**"
                    + (f" · 마지막으로 훑은 시각 {st.session_state.get('easy_scan_time')}" if st.session_state.get('easy_scan_time') else ""))
     if not frames:
-        st.info("아직 훑은 결과가 없어요. **🔄 전체 시장 훑기**를 누르면 오늘 1차 매수 후보만 골라서 수량까지 계산해 드려요.")
+        st.info("아직 훑은 결과가 없어요. **🔄 전체 시장 훑기**를 누르면 오늘 1차 매수 후보만 골라 드려요.")
         return
     allr = pd.concat(frames, ignore_index=True).drop_duplicates(subset=["티커"], keep="last")
     for col in ("_kind", "_tranche", "섹터", "비고", "손절선까지", "현재가", "실적"):
@@ -4739,7 +4722,6 @@ def render_today():
     if go_.empty:
         st.success("오늘은 1차 매수 타점이 없어요. 이런 날은 **아무것도 안 사는 게 정답**이에요.")
         return
-    R1 = cash * rk / 100
     out = []
     for _, r in go_.iterrows():
         t, px, sd = r["티커"], r["현재가"], r["손절선까지"]
@@ -4749,30 +4731,18 @@ def render_today():
         rate = 1.0 if kr else KRW_RATE
         qd = 0 if kr else US_QTY_DEC
         stop = px * (1 + sd)
-        per = (px * (1 + SPLIT_COST) - stop * (1 - SPLIT_COST)) * rate
         cap = px * (1 + OPEN_CAP_PCT / 100)
-        q = _qty_floor(R1 / per, qd) if per > 0 else 0
         sec = r["섹터"] or uidx.get(t, ("기타",))[0]
-        state, note = "✅ 매수 가능", ""
+        state = "✅ 매수 가능"
         if t in held_t:
             state = "⛔ 보유 중"
         elif sec in held_sec:
             state = f"⛔ 같은 섹터 보유"
-        elif q <= 0:
-            state = "⛔ 0주 (1주 손실이 한도 초과)"
         elif slots == 0:
             state = "⛔ 자리 없음 (3종목 보유)"
-        else:
-            qc = _qty_floor(cash / (cap * rate), qd) if cap > 0 else 0
-            if qc <= 0:
-                state = "⛔ 현금 부족"
-            elif qc < q:
-                q, note = qc, " (현금 한도)"
         fx = (lambda v: f"₩{v:,.0f}") if kr else (lambda v: f"${v:,.2f}")
         out.append({"상태": state, "종목": r["종목"], "섹터": sec, "시장": "국내" if kr else "미국",
                     "신호 종가": fx(px), "주문 상한 (+3%)": fx(cap), "손절가": fx(stop), "손절폭": f"{sd * 100:+.1f}%",
-                    "수량": (_qty_txt(q, qd) + note) if q > 0 else "0", "필요 금액 (상한 기준)": f"₩{q * cap * rate:,.0f}" if q > 0 else "-",
-                    "1주 손실": f"₩{per:,.0f}", "손절 시 손실": f"₩{q * per:,.0f}" if q > 0 else "-",
                     "실적": str(r.get("실적") or ""), "_ok": state.startswith("✅"), "_sd": sd, "_t": t, "_mk": uidx.get(t, (None, None, r.get("시장")))[2] or r.get("시장")})
     if not out:
         st.success("오늘은 1차 매수 타점이 없어요.")
@@ -4782,13 +4752,12 @@ def render_today():
     if n_ok:
         st.success(f"지금 살 수 있는 후보 **{n_ok}개** — 남은 자리 {slots}개 안에서, 섹터가 겹치지 않게 고르세요.")
     else:
-        st.warning("1차 신호는 있지만 지금 규칙(보유·섹터·0주·자리·현금)으로 살 수 있는 종목은 없어요.")
+        st.warning("1차 신호는 있지만 지금 규칙(보유·섹터·자리)으로 살 수 있는 종목은 없어요.")
     show = tab.drop(columns=[c for c in tab.columns if c.startswith("_")])
     st.dataframe(show, hide_index=True, width="stretch")
     st.caption("주문: 신호 다음 날 시가 · 국내는 동시호가(08:30~09:00), 미국은 정규장 시작용 지정가로 '주문 상한'을 걸어요. "
                "그보다 높게 시작하면 건너뛰어요. 체결 즉시 '손절가'에 장중 스탑 주문 → 이후 매도 규칙(추세 추종 A)대로 손절선을 올려 관리해요.")
-    st.caption(f"수량 = ₩{R1:,.0f} ÷ 1주 손실(수수료 포함), 소수점 버림 · 미국 종목 원화 환산 환율 ₩{KRW_RATE:,.0f} · "
-               "여러 개 중 고르는 기준은 규칙에 없어요 (검증상 국내 종목의 1차 우위가 미국보다 뚜렷했어요).")
+    st.caption("여러 개 중 고르는 기준은 규칙에 없어요 (검증상 국내 종목의 1차 우위가 미국보다 뚜렷했어요).")
     ok_rows = tab[tab["_ok"]]
     if not ok_rows.empty:
         st.markdown("**🔍 자세히 보기**")
@@ -4818,7 +4787,7 @@ def render_today():
 # 사이드바 네비게이션
 # ==========================================
 st.sidebar.title("🧭 PRO 퀀트 네비게이션")
-NAV = ["🟢 오늘의 매수", "🔍 종목 상세", "🧭 시장 국면 (참고)", "📚 참고 시장 (전문가)"]   # 포지션 관리 · 자금 흐름 탭은 숨김 (2026-11-24, 코드는 남겨 둠)
+NAV = ["🟢 오늘의 매수", "🔍 종목 상세", "🧭 시장 국면 (참고)", "🌱 장기 투자 (위성)", "📚 참고 시장 (전문가)"]   # 포지션 관리 · 자금 흐름 탭은 숨김 (2026-11-24, 코드는 남겨 둠)
 REF_TABS = ["📈 국내 주식 (KOSPI)", "🦅 미국 주식 (US Stock)", "🪙 암호화폐 (Crypto)", "📊 미국 ETF (US ETF)", "🥇 금·은 원자재 (Commodities)"]
 if st.session_state.get("nav") not in NAV:
     st.session_state["nav"] = NAV[0]
@@ -4859,10 +4828,6 @@ RISK_PER_TRADE = _qp_num("risk", RISK_DEFAULT, 0.25, 5.0)
 SIZE_MODE = "v11"                                   # v1.1: 1차에 한 번에 · 2% 기준 수량 (사이드바 선택 없음)
 US_QTY_DEC = 0                                      # 미국 소수점 매수 안 함 (토스 소수점은 시장가만 → 시가 + 상한 지정가 주문과 안 맞음)
 st.sidebar.caption(f"🔖 엔진 {APP_VERSION}")
-st.sidebar.caption(f"수량 기준: 투자 자산 ₩{EQUITY:,.0f} × {RISK_PER_TRADE:g}% = ₩{EQUITY * RISK_PER_TRADE / 100:,.0f} ÷ 1주 손실 "
-                   f"(🟢 오늘의 매수 화면에서 바꾸면 종목 상세에도 똑같이 적용돼요)")
-if RISK_PER_TRADE > 2.0:
-    st.sidebar.warning("1회 2%를 넘기면 검증상 수익보다 큰 낙폭·파산 위험이 더 빨리 커집니다.")
 _mh, _mdd, _typ = account_rules(RISK_PER_TRADE)
 with st.sidebar.expander("📏 매매 규칙 v1.2 (꼭 지키기)", expanded=False):
     st.markdown(
@@ -4877,7 +4842,7 @@ with st.sidebar.expander("📏 매매 규칙 v1.2 (꼭 지키기)", expanded=Fal
         f"- **이번 달 손실 −{_mh:g}%** → 그 달 신규 매수 중단\n"
         f"- **고점 대비 −{_mdd}%** → 매매 중단하고 점검\n"
         f"- **조기 중단**: 15연속 손실 또는 누적 −16R\n"
-        f"- 입금하면 🟢 오늘의 매수의 '투자 자산'만 고치고, 매매 성적은 매매일지의 R로 따로 봐요")
+        f"- 매매 성적은 매매일지의 R로 따로 봐요")
 TF_OPTIONS = ["15분", "1시간", "4시간", "1일", "주봉", "월봉"]
 
 # ---------- 사이드바 하단: 선택한 트레이딩 룸에 맞는 매크로 지표만 표시 ----------
@@ -4886,6 +4851,36 @@ BTC_DOM, FNG = None, None      # 암호화폐 탭에서만 조회 (탭 본문에
 def _sidebar_krw():
     st.sidebar.metric("USD/KRW 환율", f"₩{KRW_RATE:,.0f}")
     st.sidebar.caption(f"환율 출처: {KRW_SRC}")
+
+
+VIX_BANDS = [(15, "😌 매우 평온", "낙관이 강한 때. 오히려 방심하기 쉬운 구간"),
+             (20, "🙂 평온", "평소 수준 (장기 평균 약 19~20)"),
+             (30, "😟 불안", "조정장에서 흔한 수준. 하루 1~2% 출렁임이 잦음"),
+             (40, "😨 공포", "급락장. 하루 2~3%씩 흔들리는 날이 많음"),
+             (999, "😱 극단 공포", "2008 금융위기·2020 코로나 급락 같은 패닉 (최고 80대)")]
+
+
+def _vix_note(lt=False):
+    """사이드바 VIX 아래 짧은 설명 — 지금 값이 어느 구간인지 + 구간표 (+ 장기 투자 탭이면 활용법)"""
+    v = get_vix()[0]
+    now = ""
+    if isinstance(v, (int, float)):
+        lo = 0
+        for hi, lab, desc in VIX_BANDS:
+            if v < hi:
+                now = f"**지금 {v:.1f} → {lab}** · S&P 500이 하루 약 ±{v / 16:.1f}% 움직일 것으로 보는 상태\n\n"
+                break
+            lo = hi
+    rows = "\n".join(f"- {'~' if i == 0 else f'{VIX_BANDS[i - 1][0]}~'}{'' if hi == 999 else hi} {lab}: {desc}"
+                      .replace("~999", "") for i, (hi, lab, desc) in enumerate(VIX_BANDS))
+    rows = rows.replace("- 40~ ", "- 40 이상 ").replace("- ~15 ", "- 15 미만 ")
+    txt = ("**VIX(공포 지수)** = S&P 500 옵션 가격에 담긴 '앞으로 30일 동안 얼마나 출렁일지'에 대한 시장의 예상. "
+           "VIX ÷ 16 ≈ 하루 예상 변동폭(%).\n\n" + now + rows)
+    if lt:
+        txt += ("\n\n**장기 투자에서는** 판정 점수에 넣지 않고, 🟢 종목의 분할 매수 속도만 조절하는 데 참고: "
+                "30 이상이면 2·3차 가격(−10~15%)이 금방 올 수 있으니 1차만 사고 기다리기 · "
+                "20 아래라고 '안전하니 한 번에 다 사기'는 금물.")
+    st.sidebar.caption(txt.replace("~", "\\~"))        # 마크다운에서 ~ 두 개가 취소선이 되지 않게
 
 st.sidebar.divider()
 st.sidebar.markdown("##### 🌍 매크로 지표")
@@ -4902,6 +4897,7 @@ elif market_choice == "📈 국내 주식 (KOSPI)":
 elif market_choice == "🦅 미국 주식 (US Stock)":
     _sidebar_krw()
     _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+    _vix_note()
 
 elif market_choice == "📊 미국 ETF (US ETF)":
     _sidebar_krw()
@@ -4917,12 +4913,14 @@ elif market_choice in ("🔰 쉬운 보기 (Beginner)", "🟢 오늘의 매수")
 elif market_choice == "🌊 자금 흐름 (Money Flow)":
     _sidebar_krw()
     _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+    _vix_note()
     _macro_metric("달러 인덱스 (DXY)", get_dxy(), "{:.2f}", "{:+.2f}", delta_color="inverse")
     _macro_metric("미국 10년물 국채 금리", get_us10y(), "{:.2f}%", "{:+.2f}%p", delta_color="inverse")
 
 elif market_choice == "🔎 스크리너 (Screener)":
     _sidebar_krw()
     _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+    _vix_note()
 
 elif market_choice == "💼 포지션 관리 (Position)":
     _sidebar_krw()
@@ -4930,6 +4928,12 @@ elif market_choice == "💼 포지션 관리 (Position)":
 elif market_choice == "🧭 시장 국면 (참고)":
     _sidebar_krw()
     _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+    _vix_note()
+
+elif market_choice == "🌱 장기 투자 (위성)":
+    _sidebar_krw()
+    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+    _vix_note(lt=True)
 
 st.sidebar.caption("조회 실패 시 N/A로 표시되며, 국면 점수에는 반영하지 않습니다.")
 
@@ -5461,6 +5465,1372 @@ def render_regime():
 
 
 # ==========================================
+# 🌱 장기 투자 (위성) — 기업 품질 × 가격 매력 종합 판정 (엔진: longterm.py · 판단 보조, 백테스트 검증 아님)
+# ==========================================
+_LT_SRC = r'''"""
+🌱 장기 투자(위성) — 핵심 가격 지표 5개로 점수·등급 판정 (v2: 단순화)
+
+  지표: PER(최근 4분기) · 선행 PER(내년 예상) · PBR · ROE · 배당수익률
+  점수: PER·PBR·배당수익률은 '이 종목의 최근 몇 년 중 어디쯤인가'(자기 과거 대비), ROE는 수준, 선행 PER은 이익 증가 기대
+  등급: 🟢 싼 편 · 🟡 보통 · 🟠 비싼 편 · 🔴 많이 비쌈 (적자 기업은 최대 🟠)
+  정확도: 야후 값과 재무제표로 직접 계산한 값을 대조해 크게 다르면 '확인 필요' 표시
+
+  ※ 판단 보조용. 기준값·가중치는 임의 설정이며 백테스트로 검증된 신호가 아님 → longterm_config.json으로 조정
+"""
+import copy
+import json
+import os
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+
+VERSION = "v2.6 (2026-11-25) · 전일 종가 기준 · 코인 바닥 분석 · 고점 대비"
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG_FILE = os.path.join(HERE, "longterm_config.json")
+WATCH_FILE = os.path.join(HERE, "watchlist.csv")
+TICKER_FILE = os.path.join(HERE, "watchlist_tickers.txt")
+
+VERDICT_ORDER = {"🟢": 0, "🟡": 1, "🟠": 2, "🔴": 3, "⚪": 4}
+VERDICT_TEXT = {"🟢": "싼 편 — 분할 매수 검토", "🟡": "보통 — 관찰", "🟠": "비싼 편 — 대기", "🔴": "많이 비쌈 — 회피",
+                "⚪": "판정 보류 (자료 부족)"}
+
+DEFAULT_CFG = {
+    # 점수 → 등급 (이상)
+    "grades": {"🟢": 70, "🟡": 55, "🟠": 40},
+    # 지표별 가중치 (자료 없는 지표는 빼고 나머지로 평균)
+    "weights": {"per": 30, "pbr": 20, "fper": 15, "roe": 25, "dy": 10},
+    "roe": {"bad": 5, "good": 20},               # ROE 5% 이하 0점 → 20% 이상 100점
+    "fper": {"bad": 1.15, "good": 0.75},         # 선행 PER ÷ PER: 1.15배 이상(이익 감소 예상) 0점 → 0.75배 이하(이익 증가 예상) 100점
+    "history_years": 5, "min_months": 18, "report_lag_days": 90,
+    "check_tol": 25,                              # 야후 값과 직접 계산 값이 25% 넘게 다르면 '확인 필요'
+    "min_metrics": 3,                             # 지표가 3개 미만이면 판정 보류
+    "plan": {"tranches": [30, 35, 35], "drop_min": 10, "drop_max": 15, "months": "2~3", "max_weight": 20},
+}
+
+LABEL = {"per": "PER (최근 4분기)", "fper": "선행 PER (내년 예상)", "pbr": "PBR", "roe": "ROE", "dy": "배당수익률"}
+HOW = {"per": "자기 과거 대비 낮을수록 높은 점수", "pbr": "자기 과거 대비 낮을수록 높은 점수",
+       "dy": "자기 과거 대비 높을수록 높은 점수", "roe": "5% → 0점 · 20% 이상 → 100점",
+       "fper": "PER보다 낮을수록(이익 증가 예상) 높은 점수"}
+
+
+def _merge(a, b):
+    out = copy.deepcopy(a)
+    for k, v in (b or {}).items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def load_config(path=None):
+    try:
+        with open(path or CONFIG_FILE, encoding="utf-8") as f:
+            return _merge(DEFAULT_CFG, json.load(f))
+    except Exception:
+        return copy.deepcopy(DEFAULT_CFG)
+
+
+def lin(x, bad, good):
+    if x is None or not np.isfinite(x):
+        return np.nan
+    if good == bad:
+        return 100.0 if x >= good else 0.0
+    return float(np.clip((x - bad) / (good - bad), 0, 1) * 100)
+
+
+def _num(x):
+    try:
+        v = float(x)
+        return v if np.isfinite(v) else None
+    except Exception:
+        return None
+
+
+# ───────────────────────── 데이터 ─────────────────────────
+def fetch(ticker, yf=None):
+    if yf is None:
+        import yfinance as yf
+    t = yf.Ticker(ticker)
+    raw = {"ticker": ticker, "fetched": datetime.now().strftime("%Y-%m-%d %H:%M"), "errors": []}
+    for k in ("info", "income_stmt", "quarterly_income_stmt", "balance_sheet", "quarterly_balance_sheet", "calendar"):
+        try:
+            raw[k] = getattr(t, k)
+        except Exception as e:
+            raw[k] = None
+            raw["errors"].append(f"{k}: {type(e).__name__}")
+    try:                                   # 배당 반영 안 한 종가 (PER·PBR·배당수익률 과거값은 실제 당시 주가로 계산해야 함)
+        h = t.history(period="6y", auto_adjust=False)
+        o = h[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+        if getattr(o.index, "tz", None) is not None:
+            o.index = o.index.tz_localize(None)
+        raw["ohlcv"] = o
+        s = h["Close"].dropna()
+        if getattr(s.index, "tz", None) is not None:
+            s.index = s.index.tz_localize(None)
+        raw["close"] = s
+    except Exception as e:
+        raw["close"] = None
+        raw["errors"].append(f"history: {type(e).__name__}")
+    try:
+        d = t.dividends
+        if getattr(d.index, "tz", None) is not None:
+            d.index = d.index.tz_localize(None)
+        raw["dividends"] = d
+    except Exception:
+        raw["dividends"] = None
+    return raw
+
+
+def _row(df, names):
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        return pd.Series(dtype=float)
+    for n in names:
+        if n in df.index:
+            s = pd.to_numeric(df.loc[n], errors="coerce")
+            if isinstance(s, pd.DataFrame):
+                s = s.iloc[0]
+            s.index = pd.to_datetime(s.index)
+            s = s.dropna().sort_index()
+            if len(s):
+                return s
+    return pd.Series(dtype=float)
+
+
+NI = ["Net Income Common Stockholders", "Net Income", "Net Income From Continuing Operation Net Minority Interest"]
+EQUITY = ["Common Stock Equity", "Stockholders Equity"]
+
+
+def _ttm_ni(raw):
+    q = _row(raw.get("quarterly_income_stmt"), NI)
+    if len(q) >= 4 and (q.index[-1] - q.index[-4]).days < 400:
+        return float(q.iloc[-4:].sum()), q.index[-1], "최근 4분기"
+    a = _row(raw.get("income_stmt"), NI)
+    return (float(a.iloc[-1]), a.index[-1], "최근 연간") if len(a) else (None, None, None)
+
+
+def _equity_now(raw):
+    for src in ("quarterly_balance_sheet", "balance_sheet"):
+        s = _row(raw.get(src), EQUITY)
+        if len(s):
+            return float(s.iloc[-1]), s.index[-1]
+    return None, None
+
+
+def _monthly(close):
+    try:
+        return close.resample("ME").last().dropna()
+    except Exception:                       # pandas 2.2 미만
+        return close.resample("M").last().dropna()
+
+
+def _hist_ratio(close, ann, now_val, now_ps, lag, years):
+    """과거 배수: 월말 주가 ÷ (현재 주당값 × 그때 알 수 있던 연간값 / 현재값). 단위·우선주 문제를 피하려고 '현재 주당값'에 비율로 맞춤"""
+    if close is None or not len(close) or not len(ann) or not now_val or now_ps is None or now_ps <= 0:
+        return None
+    avail = pd.Series(ann.values, index=ann.index + lag)
+    mo = _monthly(close)
+    mo = mo[mo.index >= max(avail.index[0], mo.index[-1] - pd.DateOffset(years=years))]
+    if not len(mo):
+        return None
+    per_share = (avail / now_val * now_ps).reindex(avail.index.union(mo.index)).ffill().reindex(mo.index)
+    out = (mo / per_share)[per_share > 0].dropna()
+    return out if len(out) else None
+
+
+def _pct(hist, cur):
+    return float((hist < cur).mean() * 100)
+
+
+# ───────────────────────── 지표 계산 ─────────────────────────
+def compute(raw, cfg):
+    """모든 값은 '전일 종가' 기준. 야후 PER·PBR·선행 PER은 현재가 기준이라 (전일 종가 ÷ 현재가) 비율로 맞춤"""
+    info = raw.get("info") or {}
+    close_all = raw.get("close")
+    live = _num(info.get("currentPrice") or info.get("regularMarketPrice"))
+    if close_all is not None and len(close_all):
+        live = live or float(close_all.iloc[-1])
+        close = _drop_today(close_all, raw.get("ticker"))
+        close = close if len(close) else close_all
+    else:
+        close = close_all
+    price = float(close.iloc[-1]) if close is not None and len(close) else live
+    adj = (price / live) if (price and live) else 1.0          # 야후 '현재가 기준' 비율 → 전일 종가 기준
+    if not (0.5 < adj < 2.0):
+        adj = 1.0
+    shares = _num(info.get("sharesOutstanding"))
+    lag = pd.Timedelta(days=cfg["report_lag_days"])
+    yrs = cfg["history_years"]
+    tol = cfg["check_tol"] / 100
+    ni, ni_dt, ni_kind = _ttm_ni(raw)
+    eq, eq_dt = _equity_now(raw)
+    M, flags, notes = {}, {}, []
+
+    def check(k, yahoo, mine, what):
+        if yahoo is not None and mine is not None and mine > 0 and yahoo > 0 and abs(yahoo / mine - 1) > tol:
+            flags[k] = f"야후 {yahoo:.2f} vs 재무제표 계산 {mine:.2f} ({what}) — 차이 {abs(yahoo / mine - 1) * 100:.0f}%, 공시로 확인 필요"
+
+    mcap = price * shares if (price and shares) else None
+    # PER
+    pe_y = _num(info.get("trailingPE"))
+    pe_y = pe_y * adj if pe_y is not None else None
+    eps_y = _num(info.get("trailingEps"))
+    if pe_y is None and eps_y and eps_y > 0 and price:
+        pe_y = price / eps_y
+    pe_m = mcap / ni if (mcap and ni and ni > 0) else None
+    loss = (ni is not None and ni <= 0) or (eps_y is not None and eps_y <= 0)
+    if loss:
+        M["per"] = dict(v=None, why="적자 (이익이 마이너스라 PER 의미 없음)")
+    elif pe_y or pe_m:
+        pe = pe_y if pe_y else pe_m
+        if not pe_y:
+            notes.append("PER: 야후 값이 없어 재무제표(순이익 ÷ 시가총액)로 계산")
+        check("per", pe_y, pe_m, "시가총액 ÷ " + (ni_kind or "순이익"))
+        hist = _hist_ratio(close, _row(raw.get("income_stmt"), NI), ni, price / pe if pe else None, lag, yrs) if ni and ni > 0 else None
+        M["per"] = dict(v=pe, hist=hist)
+    # 선행 PER
+    fpe = _num(info.get("forwardPE"))
+    fpe = fpe * adj if fpe is not None else None
+    if fpe is not None and 0 < fpe < 500 and M.get("per", {}).get("v"):
+        M["fper"] = dict(v=fpe, ratio=fpe / M["per"]["v"])
+    elif fpe is not None and 0 < fpe < 500:
+        M["fper"] = dict(v=fpe, ratio=None, why="현재 PER이 없어 비교 불가")
+    # PBR
+    pb_y = _num(info.get("priceToBook"))
+    pb_y = pb_y * adj if pb_y is not None else None
+    pb_m = mcap / eq if (mcap and eq and eq > 0) else None
+    if pb_y or pb_m:
+        pb = pb_y if pb_y else pb_m
+        if not pb_y:
+            notes.append("PBR: 야후 값이 없어 재무제표(자본총계 ÷ 시가총액)로 계산")
+        check("pbr", pb_y, pb_m, "시가총액 ÷ 자본총계")
+        hist = _hist_ratio(close, _row(raw.get("balance_sheet"), EQUITY), eq, price / pb if pb else None, lag, yrs) if eq else None
+        M["pbr"] = dict(v=pb, hist=hist)
+    elif eq is not None and eq <= 0:
+        M["pbr"] = dict(v=None, why="자본잠식 (자본총계 마이너스)")
+    # ROE
+    roe_y = _num(info.get("returnOnEquity"))
+    roe_y = roe_y * 100 if roe_y is not None else None
+    roe_m = ni / eq * 100 if (ni is not None and eq and eq > 0) else None
+    if roe_y is not None or roe_m is not None:
+        roe = roe_y if roe_y is not None else roe_m
+        if roe_y is not None and roe_m is not None and abs(roe_y - roe_m) > max(3, abs(roe_m) * tol):
+            flags["roe"] = f"야후 {roe_y:.1f}% vs 재무제표 계산 {roe_m:.1f}% — 공시로 확인 필요"
+        M["roe"] = dict(v=roe)
+    # 배당수익률 (최근 12개월 배당 ÷ 주가, 배당 반영 안 한 실제 주가 기준)
+    dv = raw.get("dividends")
+    if dv is not None and len(dv) and price and close is not None and len(close):
+        last12 = float(dv[(dv.index > close.index[-1] - pd.DateOffset(years=1)) & (dv.index <= close.index[-1])].sum())
+        dy = last12 / price * 100
+        mo = _monthly(close)
+        mo = mo[mo.index >= mo.index[-1] - pd.DateOffset(years=yrs)]
+        dsum = dv.rolling("365D").sum()
+        d_at = dsum.reindex(dsum.index.union(mo.index)).ffill().reindex(mo.index).fillna(0)
+        start_ok = mo.index >= dv.index[0] + pd.DateOffset(years=1)
+        hist = (d_at / mo * 100)[start_ok]
+        y_dy = _num(info.get("trailingAnnualDividendYield"))
+        if y_dy is not None and dy > 0 and abs(y_dy * 100 / dy - 1) > tol:
+            flags["dy"] = f"야후 {y_dy * 100:.2f}% vs 배당 내역 계산 {dy:.2f}% — 특별배당·통화 확인 필요"
+        M["dy"] = dict(v=dy, hist=hist if len(hist) else None)
+    elif price:
+        M["dy"] = dict(v=0.0, hist=None, why="최근 5년 배당 없음")
+    return dict(M=M, flags=flags, notes=notes, info=info, price=price, close=close, loss=loss, live=live,
+                fin_date=ni_dt or eq_dt, fin_kind=ni_kind)
+
+
+def _scores(c, cfg, price=None):
+    """지표별 점수. price를 넣으면 '그 주가라면' 점수 (판정이 바뀌는 가격 역산용)"""
+    p0 = c["price"]
+    f = (price / p0) if (price and p0) else 1.0
+    out = {}
+    mn = cfg["min_months"]
+    for k in ("per", "pbr"):
+        d = c["M"].get(k)
+        if d and d.get("v") and d.get("hist") is not None and len(d["hist"]) >= mn:
+            cur = d["v"] * f
+            out[k] = dict(v=cur, s=100 - _pct(d["hist"], cur), pct=_pct(d["hist"], cur))
+    d = c["M"].get("dy")
+    if d and d.get("v") and d.get("hist") is not None and len(d["hist"]) >= mn:
+        cur = d["v"] / f
+        out["dy"] = dict(v=cur, s=_pct(d["hist"], cur), pct=_pct(d["hist"], cur))
+    d = c["M"].get("roe")
+    if d and d.get("v") is not None:
+        out["roe"] = dict(v=d["v"], s=lin(d["v"], cfg["roe"]["bad"], cfg["roe"]["good"]))
+    d = c["M"].get("fper")
+    if d and d.get("ratio"):
+        out["fper"] = dict(v=d["v"] * f, s=lin(d["ratio"], cfg["fper"]["bad"], cfg["fper"]["good"]), ratio=d["ratio"])
+    return out
+
+
+def _total(sc, cfg):
+    W = cfg["weights"]
+    num = sum(sc[k]["s"] * W[k] for k in sc if k in W and np.isfinite(sc[k]["s"]))
+    den = sum(W[k] for k in sc if k in W and np.isfinite(sc[k]["s"]))
+    return (num / den if den else np.nan), sum(1 for k in sc if k in W and np.isfinite(sc[k]["s"]))
+
+
+def _grade(score, n, loss, cfg):
+    if n < cfg["min_metrics"] or not np.isfinite(score):
+        return "⚪"
+    G = cfg["grades"]
+    v = "🟢" if score >= G["🟢"] else "🟡" if score >= G["🟡"] else "🟠" if score >= G["🟠"] else "🔴"
+    if loss and v in ("🟢", "🟡"):
+        v = "🟠"
+    return v
+
+
+def evaluate(raw, inputs=None, cfg=None, **_):
+    cfg = cfg or load_config()
+    c = compute(raw, cfg)
+    sc = _scores(c, cfg)
+    score, n = _total(sc, cfg)
+    verdict = _grade(score, n, c["loss"], cfg)
+    vtext = VERDICT_TEXT[verdict]
+    if verdict == "⚪" and c["loss"]:
+        vtext = "판정 보류 (적자라 PER 등 판단 지표가 부족)"
+    cur = c["info"].get("currency") or ""
+    # 표에 쓸 줄 (점수 없는 지표도 값은 보여 줌)
+    rows = []
+    for k in ("per", "fper", "pbr", "roe", "dy"):
+        d, s = c["M"].get(k, {}), sc.get(k)
+        h = d.get("hist") if isinstance(d, dict) else None
+        dec = 2 if (h is not None and len(h) and float(h.max()) < 3) else 1
+        rng = f"{float(h.min()):.{dec}f} ~ {float(h.max()):.{dec}f}" + ("%" if k == "dy" else "배") if (h is not None and len(h)) else "-"
+        if k in ("per", "pbr"):
+            where = (f"하위 {s['pct']:.0f}% → {'과거보다 싼 편' if s['pct'] < 35 else '과거보다 비싼 편' if s['pct'] > 65 else '과거 평균 근처'}" if s else "-")
+        elif k == "dy":
+            where = (f"하위 {s['pct']:.0f}% → {'배당이 과거보다 높음 = 싼 편' if s['pct'] > 65 else '배당이 과거보다 낮음 = 비싼 편' if s['pct'] < 35 else '과거 평균 근처'}" if s else "-")
+        elif k == "fper":
+            where = (f"PER의 {s['ratio']:.2f}배 ({'이익 증가 예상' if s['ratio'] < 0.95 else '이익 감소 예상' if s['ratio'] > 1.05 else '이익 비슷'})" if s else "-")
+        else:
+            where = ("높음" if d.get("v", 0) >= 15 else "보통" if d.get("v", 0) >= 8 else "낮음") if d.get("v") is not None else "-"
+        v = d.get("v") if isinstance(d, dict) else None
+        val = "-" if v is None else (f"{v:.1f}%" if k in ("roe", "dy") else f"{v:.2f}배" if v < 3 else f"{v:.1f}배")
+        rows.append(dict(key=k, 지표=LABEL[k], 값=val + (" ⚠️" if k in c["flags"] else ""), 과거범위=rng, 위치=where,
+                         점수=round(s["s"]) if s and np.isfinite(s["s"]) else "-", 가중치=cfg["weights"].get(k, 0),
+                         why=(d.get("why") if isinstance(d, dict) and d else "자료 없음")))
+    # 판정이 바뀌는 가격 (🟢 기준 점수가 되는 주가)
+    green = cfg["grades"]["🟢"]
+    p_green, cond = None, []
+    p0 = c["price"]
+    if verdict != "⚪" and p0:
+        f = lambda p: _total(_scores(c, cfg, p), cfg)[0]  # noqa: E731
+        lo, hi = p0 * 0.5, p0 * 1.5
+        if np.isfinite(f(lo)) and np.isfinite(f(hi)):
+            if f(hi) >= green:
+                cond.append("현재가보다 50% 올라도 🟢 점수 유지")
+            elif f(lo) < green:
+                cond.append("현재가보다 50% 떨어져도 🟢 점수에 못 미침 (ROE·이익 전망처럼 가격과 무관한 항목이 낮음)")
+            else:
+                for _ in range(50):
+                    mid = (lo + hi) / 2
+                    lo, hi = (mid, hi) if f(mid) >= green else (lo, mid)
+                p_green = lo
+                cond.append(f"주가 {fmt_px(p_green, cur)} 이하면 🟢 ({(p_green / p0 - 1) * 100:+.0f}%)" if verdict != "🟢"
+                            else f"주가가 {fmt_px(p_green, cur)} 위로 오르면 🟢에서 내려감 ({(p_green / p0 - 1) * 100:+.0f}%)")
+        if c["loss"]:
+            cond.append("적자 기업이라 최대 🟠 — 흑자 전환 전에는 PER로 판단할 수 없음")
+    # 다음 점검
+    nxt, nxt_src = None, None
+    cal = raw.get("calendar")
+    try:
+        ed = cal.get("Earnings Date") if isinstance(cal, dict) else None
+        ed = [pd.Timestamp(x) for x in (ed if isinstance(ed, (list, tuple)) else [ed]) if x is not None]
+        fut = [x for x in ed if x.normalize() >= pd.Timestamp.today().normalize() - pd.Timedelta(days=1)]
+        if fut:
+            nxt, nxt_src = min(fut), "다음 실적 발표일"
+    except Exception:
+        pass
+    if nxt is None and c["fin_date"] is not None:
+        nxt = pd.Timestamp(c["fin_date"]) + pd.Timedelta(days=135)
+        while nxt < pd.Timestamp.today():
+            nxt += pd.Timedelta(days=91)
+        nxt_src = "추정 (최근 분기 + 약 4.5개월)"
+    hy = [len(d["hist"]) for k, d in c["M"].items() if k in ("per", "pbr") and isinstance(d, dict) and d.get("hist") is not None]
+    return dict(ticker=raw.get("ticker"), name=c["info"].get("shortName") or c["info"].get("longName") or raw.get("ticker"),
+                verdict=verdict, verdict_text=vtext, score=score, n=n, rows=rows, flags=c["flags"],
+                notes=c["notes"] + [f"조회 실패: {e}" for e in raw.get("errors", [])], loss=c["loss"], cond=cond, p_green=p_green,
+                price=p0, currency=cur, fin_date=c["fin_date"], fin_kind=c["fin_kind"], hist_years=(max(hy) / 12 if hy else 0),
+                price_date=(c["close"].index[-1] if c["close"] is not None and len(c["close"]) else None),
+                fetched=raw.get("fetched"), next_check=nxt, next_src=nxt_src, cfg=cfg)
+
+
+def fmt_px(p, cur):
+    if p is None:
+        return "-"
+    if cur == "KRW":
+        return f"₩{p:,.0f}"
+    return f"{'$' if cur in ('USD', '') else cur + ' '}{p:,.2f}"
+
+
+def plan(res, sat_equity, max_weight=None, cfg=None):
+    cfg = cfg or res["cfg"]
+    P = cfg["plan"]
+    mw = max_weight if max_weight is not None else P["max_weight"]
+    cap = sat_equity * mw / 100
+    p = res["price"]
+    rows, px = [], p
+    for i, pct in enumerate(P["tranches"]):
+        amt = cap * pct / 100
+        if i == 0:
+            when = "지금 (1차)"
+        else:
+            lo, hi = px * (1 - P["drop_max"] / 100), px * (1 - P["drop_min"] / 100)
+            when = f"{P['months']}개월 뒤 또는 {i}차 가격 대비 −{P['drop_min']}~{P['drop_max']}% ({fmt_px(lo, res['currency'])}~{fmt_px(hi, res['currency'])})"
+            px = (lo + hi) / 2
+        rows.append(dict(차수=f"{i + 1}차", 비중=f"{pct}%", 금액=amt, 조건=when))
+    return dict(cap=cap, max_weight=mw, rows=rows)
+
+
+# ───────────────────────── watchlist.csv ─────────────────────────
+WATCH_COLS = ["date", "ticker", "name", "verdict", "score", "per", "fper", "pbr", "roe", "dy", "price", "currency", "price_for_green"]
+
+
+def to_row(res, inputs=None, date=None):
+    r = lambda x, n=1: (round(float(x), n) if x is not None and np.isfinite(x) else None)  # noqa: E731
+    val = {x["key"]: x["값"].replace(" ⚠️", "").rstrip("배%") for x in res["rows"]}
+    num = lambda k: _num(val.get(k)) if val.get(k) not in (None, "-") else None  # noqa: E731
+    return dict(date=date or datetime.now().strftime("%Y-%m-%d"), ticker=res["ticker"], name=res["name"], verdict=res["verdict"],
+                score=r(res["score"]), per=num("per"), fper=num("fper"), pbr=num("pbr"), roe=num("roe"), dy=num("dy"),
+                price=r(res["price"], 4), currency=res["currency"], price_for_green=r(res["p_green"], 4))
+
+
+def read_watch(path=None):
+    try:
+        d = pd.read_csv(path or WATCH_FILE, encoding="utf-8-sig", dtype={"ticker": str})
+        if "score" not in d.columns:            # v1 기록(품질·가격 점수)은 형식이 달라 읽지 않음
+            return pd.DataFrame(columns=WATCH_COLS)
+        return d[[c for c in WATCH_COLS if c in d.columns]]
+    except Exception:
+        return pd.DataFrame(columns=WATCH_COLS)
+
+
+def upsert(df, row):
+    df = df[~((df["date"].astype(str) == row["date"]) & (df["ticker"].astype(str) == row["ticker"]))] if len(df) else df
+    return pd.concat([df, pd.DataFrame([row])], ignore_index=True)[WATCH_COLS].sort_values(["date", "ticker"]).reset_index(drop=True)
+
+
+def latest_table(df):
+    if df is None or not len(df):
+        return pd.DataFrame()
+    df = df.sort_values("date")
+    out = []
+    for tk, g in df.groupby("ticker"):
+        last = g.iloc[-1]
+        prev = g[g["verdict"] != last["verdict"]]
+        chg = f"{prev.iloc[-1]['verdict']} → {last['verdict']} ({last['date']})" if len(g) > 1 and g.iloc[-2]["verdict"] != last["verdict"] else ""
+        since = g[g["date"] > prev.iloc[-1]["date"]].iloc[0]["date"] if len(prev) else g.iloc[0]["date"]
+        f = lambda x, u="": "-" if pd.isna(x) else f"{x:.1f}{u}"  # noqa: E731
+        out.append({"등급": last["verdict"], "종목": f"{last['name']} ({tk})", "점수": last["score"], "PER": f(last["per"]), "선행 PER": f(last["fper"]),
+                    "PBR": f(last["pbr"]), "ROE": f(last["roe"], "%"), "배당": f(last["dy"], "%"), "주가": fmt_px(last["price"], last["currency"]),
+                    "🟢 주가": fmt_px(last["price_for_green"], last["currency"]) if pd.notna(last["price_for_green"]) else "-",
+                    "변화": chg or f"{last['verdict']} 유지 ({since}부터)", "기준일": last["date"],
+                    "_o": VERDICT_ORDER.get(last["verdict"], 9), "_s": -(last["score"] if pd.notna(last["score"]) else -1)})
+    return pd.DataFrame(out).sort_values(["_o", "_s"]).drop(columns=["_o", "_s"]).reset_index(drop=True)
+
+
+def read_tickers(path=None):
+    out = []
+    try:
+        for line in open(path or TICKER_FILE, encoding="utf-8"):
+            line = line.split("#", 1)[0].strip()
+            if line:
+                out.append((line.split()[0].upper(), None))
+    except Exception:
+        pass
+    return out
+
+
+def last_inputs(df, ticker):
+    return {}
+
+
+# ═════════════════════════ 차트 바닥 분석 (스마트 머니 흔적) ═════════════════════════
+#   일봉·주봉·월봉에서 '큰 하락 → 투매 → 매도 고갈 → 매집 → 바닥 다지기 → 추세 전환' 흔적을 찾아 ✅/❌로 보여 주고,
+#   바닥 박스 기준으로 1·2·3차 분할 매수 가격대와 '바닥 실패 경고' 가격을 계산
+#   ※ 백테스트로 검증한 규칙이 아님. 차트를 대신 읽어 주는 체크리스트
+TF = {
+    "M": dict(name="월봉", rule="ME", look=36, vavg=12, k=2, base_min=3, dd_min=25, ma=10, box_cap=45),
+    "W": dict(name="주봉", rule="W-FRI", look=52, vavg=20, k=3, base_min=5, dd_min=20, ma=10, box_cap=35),
+    "D": dict(name="일봉", rule=None, look=120, vavg=50, k=5, base_min=15, dd_min=15, ma=20, box_cap=25),
+}
+STAGE = {-1: "➖ 큰 하락 없음", 0: "🔻 하락 중", 1: "⏳ 바닥 형성 중", 2: "✅ 바닥 확인", 3: "↗️ 바닥 후 크게 반등"}
+CHECK_LABEL = {"climax": "투매 흔적", "exhaust": "매도 고갈", "accum": "매집 흔적", "base": "바닥 다지기",
+               "spring": "속임수 하락 후 회복", "trend": "추세 전환", "candle": "반등 캔들"}
+CHECK_HOW = {"climax": "바닥 근처에 평균 2배 넘는 거래량의 큰 음봉이나 긴 아래꼬리",
+             "exhaust": "바닥 뒤 하락하는 날 거래량이 바닥 전보다 20% 넘게 줄어듦",
+             "accum": "가격은 저점을 다시 찍는데 OBV(거래량 누적)는 저점이 높아짐, 또는 바닥 뒤 상승일 거래량이 하락일의 1.2배 이상",
+             "base": "바닥을 다시 깨지 않고 일정 기간 박스권 유지",
+             "spring": "직전 저점을 잠깐 깼다가 곧바로 다시 올라옴 (개미 손절 유도 후 매집)",
+             "trend": "하락 추세선 돌파, 또는 이동평균 위로 올라오고 이동평균이 상승 전환",
+             "candle": "바닥 박스 아래쪽에서 망치형·상승 장악형 캔들"}
+
+
+def _resample(df, rule):
+    if rule is None:
+        return df.copy()
+    try:
+        r = df.resample(rule)
+    except Exception:
+        r = df.resample("M" if rule == "ME" else rule)
+    out = pd.DataFrame({"Open": r["Open"].first(), "High": r["High"].max(), "Low": r["Low"].min(),
+                        "Close": r["Close"].last(), "Volume": r["Volume"].sum()}).dropna(subset=["Close"])
+    return out
+
+
+def _atr(df, n=14):
+    pc = df["Close"].shift(1)
+    tr = pd.concat([df["High"] - df["Low"], (df["High"] - pc).abs(), (df["Low"] - pc).abs()], axis=1).max(axis=1)
+    return tr.rolling(n, min_periods=max(3, n // 2)).mean()
+
+
+def _pivots(x, k, kind):
+    v = x.to_numpy()
+    out = []
+    for i in range(k, len(v) - k):
+        seg = v[i - k:i + k + 1]
+        if (kind == "low" and v[i] == seg.min()) or (kind == "high" and v[i] == seg.max()):
+            out.append(i)
+    return out
+
+
+def analyze_tf(daily, key, crypto=False):
+    """daily: 일봉 OHLCV · key: M/W/D · crypto: 코인은 변동성이 커서 '큰 하락'·'박스 높이' 기준을 넓힘"""
+    p = dict(TF[key])
+    if crypto:
+        p["dd_min"], p["box_cap"] = p["dd_min"] * 1.5, p["box_cap"] * 1.6
+    df = _resample(daily, p["rule"])
+    if len(df) < max(30, p["look"] // 2):
+        return dict(key=key, name=p["name"], ok=False, why=f"{p['name']} 자료 부족 ({len(df)}개)")
+    n = len(df)
+    atr = _atr(df)
+    vavg = df["Volume"].rolling(p["vavg"], min_periods=max(5, p["vavg"] // 2)).mean().shift(1)
+    W = df.iloc[-p["look"]:]
+    # 최근 하락 = 기간 안 최고점 → 그 뒤 최저점 (최고점보다 앞선 옛 저점은 보지 않음)
+    pk = df.index.get_loc(W["High"].idxmax())
+    peak = float(df["High"].iloc[pk])
+    t = df.index.get_loc(df.iloc[pk:]["Low"].idxmin())
+    trough = float(df["Low"].iloc[t])
+    dd = trough / peak - 1 if peak > 0 else 0
+    after = df.iloc[t + 1:]
+    na = len(after)
+    close = float(df["Close"].iloc[-1])
+    box_high = float(after["High"].max()) if na else float(df["High"].iloc[t])
+    a_now = float(atr.iloc[-1]) if np.isfinite(atr.iloc[-1]) else (box_high - trough) / 3
+    C, D, marks = {}, {}, {"peak": df.index[pk], "trough": df.index[t]}
+    vol_ok = df["Volume"].iloc[-p["look"]:].sum() > 0
+
+    # 1) 투매: 바닥 앞뒤(이 차트 기준 2k봉) 기간의 '일봉'에서 평균 2배 거래량 + (큰 음봉 또는 긴 아래꼬리)
+    #    주봉·월봉은 하루짜리 투매가 합쳐지면서 묻히므로 항상 일봉으로 찾음
+    dd_ = daily
+    d_atr = _atr(dd_)
+    d_vavg = dd_["Volume"].rolling(50, min_periods=20).mean().shift(1)
+    lo_d = df.index[max(0, t - 2 * p["k"])] - (pd.Timedelta(days=0) if key == "D" else pd.Timedelta(days=31 if key == "M" else 7))
+    hi_d = df.index[min(n - 1, t + 2 * p["k"])]
+    best = None
+    for dt in dd_.index[(dd_.index >= lo_d) & (dd_.index <= hi_d)]:
+        i = dd_.index.get_loc(dt)
+        va = d_vavg.iloc[i]
+        if not (np.isfinite(va) and va > 0):
+            continue
+        o, h, l, c, v = (float(dd_[x].iloc[i]) for x in ("Open", "High", "Low", "Close", "Volume"))
+        rng, a = h - l, float(d_atr.iloc[i]) if np.isfinite(d_atr.iloc[i]) else h - l
+        big_down = c < o and rng >= 1.5 * a and (c - l) <= 0.5 * rng
+        wick = rng > 0 and (min(o, c) - l) >= 0.5 * rng
+        if v / va >= 2 and (big_down or wick) and (best is None or v / va > best[0]):
+            best = (v / va, dt, "큰 음봉" if big_down else "긴 아래꼬리")
+    C["climax"] = best is not None
+    if best:
+        D["climax"] = f"{best[1]:%Y-%m-%d} {best[2]} · 거래량 평균의 {best[0]:.1f}배 (일봉 기준)"
+        marks["climax"] = best[1]
+
+    # 2) 매도 고갈: 바닥 뒤 하락일 평균 거래량 < 바닥 전 하락일 평균 × 0.8
+    before = df.iloc[max(0, t - p["look"] // 3):t + 1]
+    dvb = before.loc[before["Close"] < before["Open"], "Volume"].mean()
+    dva = after.loc[after["Close"] < after["Open"], "Volume"].mean() if na else np.nan
+    C["exhaust"] = bool(vol_ok and na >= max(3, p["base_min"] // 2) and np.isfinite(dva) and np.isfinite(dvb) and dvb > 0 and dva < 0.8 * dvb)
+    if np.isfinite(dva) and np.isfinite(dvb) and dvb > 0:
+        D["exhaust"] = f"하락일 거래량: 바닥 전 대비 {dva / dvb * 100:.0f}%"
+
+    # 3) 매집: OBV 다이버전스 또는 바닥 뒤 상승일/하락일 거래량 비율
+    obv = (np.sign(df["Close"].diff().fillna(0)) * df["Volume"]).cumsum()
+    win0 = n - len(W)
+    pl = [i + win0 for i in _pivots(W["Low"], p["k"], "low")]
+    div = None
+    for j in range(len(pl) - 1, 0, -1):
+        b, a_ = pl[j], pl[j - 1]
+        if b - a_ >= p["k"] and df["Low"].iloc[b] <= df["Low"].iloc[a_] * 1.03 and obv.iloc[b] > obv.iloc[a_]:
+            div = (a_, b)
+            break
+    ud = None
+    if na >= p["base_min"]:
+        up = after.loc[after["Close"] >= after["Open"], "Volume"].sum()
+        dn = after.loc[after["Close"] < after["Open"], "Volume"].sum()
+        ud = up / dn if dn > 0 else None
+    C["accum"] = bool(vol_ok and (div is not None or (ud is not None and ud >= 1.2)))
+    parts = []
+    if div:
+        parts.append(f"OBV 상승 다이버전스 ({df.index[div[0]]:%Y-%m-%d} → {df.index[div[1]]:%Y-%m-%d})")
+        marks["div"] = (df.index[div[0]], float(df["Low"].iloc[div[0]]), df.index[div[1]], float(df["Low"].iloc[div[1]]))
+    if ud is not None:
+        parts.append(f"바닥 뒤 상승일/하락일 거래량 {ud:.2f}배")
+    if parts:
+        D["accum"] = " · ".join(parts)
+
+    # 4) 바닥 다지기: 바닥 뒤 base_min봉 이상, 박스 높이 제한, 저점 높아짐·변동폭 축소는 참고
+    box_h = (box_high / trough - 1) * 100 if trough > 0 else 999
+    C["base"] = bool(na >= p["base_min"] and box_h <= p["box_cap"])
+    extra = []
+    if na >= 4:
+        half = after.iloc[na // 2:]
+        if float(half["Low"].min()) > trough * 1.02:
+            extra.append("저점 높아짐")
+        a_t = float(atr.iloc[t]) if np.isfinite(atr.iloc[t]) else None
+        if a_t and a_now < a_t * 0.85:
+            extra.append("변동폭 축소")
+    D["base"] = f"바닥 뒤 {na}{'일' if key == 'D' else '주' if key == 'W' else '개월'} · 박스 높이 {box_h:.0f}%" + (f" · {', '.join(extra)}" if extra else "")
+
+    # 5) 스프링: 바닥 봉(또는 그 직후)이 직전 저점을 깼다가 3봉 안에 그 위로 마감
+    prev_low_zone = df.iloc[max(0, t - p["look"] // 2):max(0, t - p["k"])]
+    C["spring"] = False
+    if len(prev_low_zone):
+        sup = float(prev_low_zone["Low"].min())
+        if trough < sup and t + 1 < n:
+            back = df["Close"].iloc[t:min(n, t + 4)]
+            if (back > sup).any():
+                C["spring"] = True
+                D["spring"] = f"직전 저점 {sup:,.2f} 이탈 후 {back.index[(back > sup).argmax()]:%Y-%m-%d} 회복"
+                marks["spring"] = (df.index[t], sup)
+
+    # 6) 추세 전환: 고점 → 낮아진 고점을 잇는 하락 추세선 돌파, 또는 이동평균 회복·상승 전환
+    ph = [i for i in _pivots(df["High"], p["k"], "high") if pk <= i < n - 1]
+    line = None
+    if len(ph) >= 2:
+        A = pk
+        cands = [i for i in ph if i > A and df["High"].iloc[i] < peak]
+        if cands:
+            B = cands[-1] if cands[-1] < t else (cands[0])
+            if B != A:
+                slope = (df["High"].iloc[B] - peak) / (B - A)
+                now_val = peak + slope * (n - 1 - A)
+                if slope < 0 and now_val > trough:      # 이미 바닥 아래로 내려간 오래된 추세선은 의미 없음
+                    line = (df.index[A], peak, df.index[-1], float(now_val))
+                    marks["line"] = line
+    ma = df["Close"].rolling(p["ma"], min_periods=p["ma"] // 2).mean()
+    ma_up = np.isfinite(ma.iloc[-1]) and close > ma.iloc[-1] and ma.iloc[-1] > ma.iloc[-4]
+    broke = line is not None and close > line[3]
+    C["trend"] = bool(broke or ma_up)
+    D["trend"] = ", ".join(x for x in ((f"하락 추세선({line[3]:,.2f}) 돌파" if broke else ""),
+                                       (f"{p['ma']}{'일' if key == 'D' else '주' if key == 'W' else '개월'} 이동평균 위 + 상승 전환" if ma_up else "")) if x) or \
+        (f"하락 추세선 {line[3]:,.2f} 아래" if line else "추세선 없음")
+
+    # 7) 반등 캔들: 최근 5봉 중 박스 아래쪽(하단 35%)에서 망치형 또는 상승 장악형
+    C["candle"] = False
+    lo_zone = trough + 0.35 * max(box_high - trough, 3 * a_now)
+    for i in range(max(1, n - 5), n):
+        o, h, l, c = (float(df[x].iloc[i]) for x in ("Open", "High", "Low", "Close"))
+        po, pc = float(df["Open"].iloc[i - 1]), float(df["Close"].iloc[i - 1])
+        rng, body = h - l, abs(c - o)
+        hammer = rng > 0 and (min(o, c) - l) >= max(2 * body, 0.5 * rng) and (c - l) >= 0.6 * rng
+        engulf = pc < po and c > o and c >= po and o <= pc
+        if l <= lo_zone and (hammer or engulf):
+            C["candle"] = True
+            D["candle"] = f"{df.index[i]:%Y-%m-%d} {'망치형' if hammer else '상승 장악형'}"
+            marks["candle"] = df.index[i]
+
+    # 단계
+    ev = sum(C[k] for k in ("climax", "exhaust", "accum", "base", "spring", "candle"))
+    if dd > -p["dd_min"] / 100:
+        lvl = -1
+    elif na >= p["base_min"] and close > trough * (1 + p["box_cap"] / 100):
+        lvl = 3                                   # 바닥 뒤 이미 박스 범위를 넘어 크게 반등 → 지금은 바닥 구간이 아님
+    elif na < max(2, p["base_min"] // 3) or close <= trough * 1.02:
+        lvl = 0
+    elif C["base"] and C["trend"] and ev >= 3:
+        lvl = 2
+    elif C["base"] or ev >= 2:
+        lvl = 1
+    else:
+        lvl = 0
+    return dict(key=key, name=p["name"], ok=True, df=df, lvl=lvl, ma=ma, obv=obv, ma_n=p["ma"], stage=STAGE[lvl], C=C, D=D, marks=marks, ev=ev,
+                dd=dd * 100, peak=peak, trough=trough, box_high=box_high, close=close, atr=a_now, n_after=na,
+                trough_date=df.index[t])
+
+
+def _drop_today(daily, ticker):
+    """차트 해석은 '전일 봉'까지만: 거래소 현지 날짜로 오늘 날짜인 봉(장중 미완성일 수 있음)은 뺌"""
+    tk = str(ticker or "").upper()
+    tz = "Asia/Seoul" if tk.endswith((".KS", ".KQ")) else "UTC" if (tk.endswith(("-USD", "-KRW")) or "/" in tk) else "America/New_York"
+    # 코인 일봉은 UTC 0시(한국 오전 9시) 마감
+    today = pd.Timestamp.now(tz=tz).normalize().tz_localize(None)
+    return daily[daily.index.normalize() < today]
+
+
+def peak_info(raw):
+    """52주·6년 최고가와 고점 대비 하락률 (전일 종가 기준)"""
+    d = raw.get("ohlcv")
+    if d is None or not len(d):
+        return None
+    d = _drop_today(d, raw.get("ticker"))
+    if not len(d):
+        return None
+    last = float(d["Close"].iloc[-1])
+    y1 = d[d.index > d.index[-1] - pd.DateOffset(years=1)]
+    h1 = y1["High"].idxmax()
+    ha = d["High"].idxmax()
+    return dict(last=last, asof=d.index[-1], hi52=float(y1.loc[h1, "High"]), hi52_date=h1, dd52=(last / float(y1.loc[h1, "High"]) - 1) * 100,
+                hi_all=float(d.loc[ha, "High"]), hi_all_date=ha, dd_all=(last / float(d.loc[ha, "High"]) - 1) * 100,
+                years=(d.index[-1] - d.index[0]).days / 365.25)
+
+
+def bottom_analysis(raw, crypto=False):
+    daily = raw.get("ohlcv")
+    if daily is None or not len(daily):
+        return dict(ok=False, why="가격 자료 없음")
+    daily = _drop_today(daily, raw.get("ticker"))
+    if not len(daily):
+        return dict(ok=False, why="가격 자료 없음")
+    asof = daily.index[-1]
+    R = {k: analyze_tf(daily, k, crypto) for k in ("M", "W", "D")}
+    lv = {k: (R[k]["lvl"] if R[k]["ok"] else None) for k in R}
+    w, d = lv["W"], lv["D"]
+    if w is None:
+        w = d
+    if w is None:
+        return dict(ok=False, why="가격 자료 부족", tf=R)
+    dd_ = -1 if d is None else d
+    if w == 2 and dd_ in (1, 2):
+        overall, buy = "✅ 분할 매수 유효 구간", True
+    elif w == 2 and dd_ == -1:
+        overall, buy = "✅ 분할 매수 유효 (주봉 바닥 확인 · 일봉은 하락 없이 오르는 중)", True
+    elif w == 2 and dd_ == 0:
+        overall, buy = "⏳ 주봉 바닥은 확인 · 일봉은 아직 하락 중 — 일봉 바닥을 기다리기", False
+    elif w == 1 and dd_ == 2:
+        overall, buy = "✅ 분할 매수 유효 (초기 — 주봉 바닥은 아직 형성 중)", True
+    elif w == 3 or (w == -1 and dd_ == 3):
+        overall, buy = "↗️ 바닥에서 이미 크게 반등 — 추격하지 말고 새 바닥 박스(눌림)를 기다리기", False
+    elif w in (1, 2) or dd_ in (1, 2):
+        overall, buy = "⏳ 바닥 형성 중 — 확인될 때까지 기다리기", False
+    elif w == -1 and dd_ in (-1, 3):
+        overall, buy = "➖ 큰 하락이 없어 바닥 분석 대상이 아님 (상승·횡보 중)", False
+    else:
+        overall, buy = "🔻 하락 중 — 바닥 신호 없음, 매수 보류", False
+    # 기준 박스: '바닥 다지기'가 확인된 차트만 (주봉 우선, 없으면 일봉). 박스가 없으면 구간을 만들지 않음
+    base_k = next((k for k in ("W", "D") if R[k]["ok"] and R[k]["lvl"] in (1, 2) and R[k]["C"].get("base")), None)
+    zones = None
+    if base_k:
+        b = R[base_k]
+        lo, hi = b["trough"], b["box_high"]
+        h = max(hi - lo, 3 * b["atr"])
+        c = b["close"]
+        if c > hi:            # 박스 위로 돌파한 뒤
+            z = [("1차 30%", hi, hi * 1.03, "박스 돌파 후 되돌림"), ("2차 30%", lo + 0.35 * h, lo + 0.6 * h, "박스 중간"),
+                 ("3차 40%", lo, lo + 0.15 * h, "바닥 재시험")]
+        else:
+            z = [("1차 30%", lo + 0.35 * h, lo + 0.6 * h, "박스 중간"), ("2차 30%", lo + 0.15 * h, lo + 0.35 * h, "박스 아래쪽"),
+                 ("3차 40%", lo, lo + 0.15 * h, "바닥 재시험")]
+        zones = dict(base=base_k, base_name=b["name"], low=lo, high=hi, rows=z, fail=lo,
+                     fail_now=c < lo, now_in=[r[0] for r in z if r[1] <= c <= r[2]])
+    return dict(ok=True, tf=R, overall=overall, buy=buy, zones=zones, asof=asof,
+                no_box=("바닥 다지기(박스권)가 아직 확인되지 않아 분할 매수 구간을 정하지 않았어요" if not zones else None),
+                month_note=(R["M"]["stage"] if R["M"]["ok"] else R["M"].get("why")))
+
+
+def fetch_ohlcv(ticker, yf=None):
+    """바닥 분석에 필요한 일봉만 (오늘의 매수 후보처럼 여러 종목을 빠르게 볼 때)"""
+    if yf is None:
+        import yfinance as yf
+    h = yf.Ticker(ticker).history(period="6y", auto_adjust=False)
+    o = h[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+    if getattr(o.index, "tz", None) is not None:
+        o.index = o.index.tz_localize(None)
+    return {"ticker": ticker, "ohlcv": o}
+
+
+def bottom_brief(ba):
+    """한 줄 요약용: 종합 판정 + 주봉/일봉 단계 + 일봉·주봉 흔적"""
+    if not ba.get("ok"):
+        return None
+    tf = ba["tf"]
+    row = {"바닥 판정": ba["overall"].split(" — ")[0].split(" (")[0]}
+    for k in ("W", "D"):
+        row[tf[k]["name"]] = tf[k]["stage"] if tf[k].get("ok") else "-"
+    for c, lab in CHECK_LABEL.items():
+        w = tf["W"]["C"].get(c) if tf["W"].get("ok") else None
+        d = tf["D"]["C"].get(c) if tf["D"].get("ok") else None
+        row[lab] = ("✅" if d else "❌") + "/" + ("✅" if w else "❌")
+    return row
+'''
+
+
+def _lt_mod():
+    """판정 엔진(longterm) — app.py 안에 내장된 사본을 씀 (longterm.py 파일을 따로 올리지 않아도 됨)"""
+    import sys as _sys
+    import types as _types
+    import hashlib as _hl
+    # 앱을 새로 올려도 Streamlit 서버가 이전 엔진을 메모리에 들고 있을 수 있음 → 엔진 코드 내용으로 이름을 달리해서 항상 최신 엔진을 씀
+    name = "longterm_app_" + _hl.md5(_LT_SRC.encode("utf-8")).hexdigest()[:10]
+    mod = _sys.modules.get(name)
+    if mod is None:
+        try:
+            mod = _types.ModuleType(name)
+            _app = globals().get("__file__") or os.path.join(os.getcwd(), "app.py")
+            mod.__file__ = os.path.abspath(_app)              # 설정·기록 파일 위치 = app.py 폴더
+            exec(compile(_LT_SRC, "longterm(app 내장)", "exec"), mod.__dict__)
+            _sys.modules[name] = mod
+        except Exception as e:
+            st.error(f"장기 투자 판정 엔진을 준비하지 못했어요 ({type(e).__name__}: {e}).")
+            return None
+    return mod
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _lt_fetch(ticker, ver=""):
+    """ver(엔진 버전)가 바뀌면 예전 엔진이 받아 둔 자료(6시간 저장)를 쓰지 않음"""
+    return _lt_mod().fetch(ticker, yf)
+
+
+def _lt_resolve(q):
+    """입력(티커 · 한글/영문 이름 · 6자리 종목코드) → (티커 후보 목록, 안내문)"""
+    import re as _re
+    q = (q or "").strip()
+    if not q:
+        return [], ""
+    if _re.fullmatch(r"\d{6}", q):                                   # 국내 종목코드
+        return [q + ".KS"], f"{q} → {q}.KS (코스닥이면 {q}.KQ로 입력)"
+    names = {}
+    for g in SCREEN_UNIVERSE.values():
+        for items in g.values():
+            for t, n in items:
+                names.setdefault(t, n)
+    key = lambda x: _re.sub(r"[\s·.\-()]", "", str(x)).lower()  # noqa: E731
+    k = key(q)
+    exact = [t for t, n in names.items() if key(n) == k]
+    if exact:
+        return exact[:1], f"'{q}' → {exact[0]}"
+    if _re.fullmatch(r"[A-Za-z0-9.\-^=]+", q):                     # 티커처럼 생겼으면 그대로
+        return [q.upper()], ""
+    part = [t for t, n in names.items() if k and k in key(n)]
+    if part:
+        return part[:8], f"'{q}'와 비슷한 종목: " + ", ".join(f"{names[t]}({t})" for t in part[:8])
+    try:                                                               # 영문 이름이면 야후 검색
+        res = yf.Search(q, max_results=5).quotes
+        cand = [x["symbol"] for x in res if x.get("symbol")]
+        if cand:
+            return cand, f"야후 검색 '{q}': " + ", ".join(f"{x.get('shortname') or x.get('longname') or x['symbol']}({x['symbol']})" for x in res[:5])
+    except Exception:
+        pass
+    return [], f"'{q}'에 해당하는 종목을 못 찾았어요. 티커(예: NET)나 종목코드(예: 005930)로 입력해 주세요. 한글 이름은 앱 종목 목록에 있는 것만 찾아요."
+
+
+def _lt_hint(tk):
+    """앱 종목 목록의 섹터 이름 (유형 자동 추정 단서)"""
+    for mk, g in SCREEN_UNIVERSE.items():
+        for sec, items in g.items():
+            if any(t == tk for t, _ in items):
+                return sec
+    return None
+
+
+def _lt_inputs(tk):
+    return {k: st.session_state.get(f"lt_in_{k}_{tk}") for k in ("nrr", "cet1", "backlog", "consensus")}
+
+
+def _lt_watch(LT):
+    """저장소 watchlist.csv(Actions가 주 1회 기록) + 이 세션에서 저장한 것"""
+    base = LT.read_watch()
+    extra = st.session_state.get("lt_rows")
+    if extra is not None and len(extra):
+        for r in extra.to_dict("records"):
+            base = LT.upsert(base, r)
+    return base
+
+
+def _lt_save(LT, row):
+    df = st.session_state.get("lt_rows")
+    df = LT.upsert(df if df is not None else pd.DataFrame(columns=LT.WATCH_COLS), row)
+    st.session_state["lt_rows"] = df
+    try:                                   # 앱 서버 파일에도 (Streamlit Cloud는 재시작하면 지워짐 → 다운로드로 보관)
+        LT.upsert(LT.read_watch(), row).to_csv(LT.WATCH_FILE, index=False, encoding="utf-8-sig")
+    except Exception:
+        pass
+
+
+def _lt_wl_get():
+    return [x for x in str(st.query_params.get("wl", "")).split(",") if x]
+
+
+def _lt_wl_set(lst):
+    v = ",".join(dict.fromkeys(x.strip().upper() for x in lst if x.strip()))
+    if st.query_params.get("wl", "") != v:
+        st.query_params["wl"] = v
+
+
+def _lt_peak_line(LT, raw, cur):
+    """📍 52주·6년 최고가와 고점 대비 하락률 (전일 종가 기준)"""
+    try:
+        pk = LT.peak_info(raw)
+    except Exception:
+        pk = None
+    if not pk:
+        return
+    yrs = f"{pk['years']:.0f}년" if pk["years"] < 5.9 else "6년"
+    st.markdown(f"📍 **52주 최고가** {LT.fmt_px(pk['hi52'], cur)} ({pd.Timestamp(pk['hi52_date']):%Y-%m-%d}) → 전일 종가 {LT.fmt_px(pk['last'], cur)} · "
+                f"**고점 대비 {pk['dd52']:+.1f}%**  ·  {yrs} 최고가 {LT.fmt_px(pk['hi_all'], cur)} ({pd.Timestamp(pk['hi_all_date']):%Y-%m-%d}) 대비 {pk['dd_all']:+.1f}%")
+
+
+def _lt_card(LT, r, raw=None):
+    v = r["verdict"]
+    box = {"🟢": st.success, "🟡": st.warning, "🟠": st.warning, "🔴": st.error, "⚪": st.info}[v]
+    sc = r["score"]
+    pd_ = f" ({pd.Timestamp(r['price_date']):%m-%d})" if r.get("price_date") is not None else ""
+    box(f"### {v} {r['verdict_text']}\n**{r['name']} ({r['ticker']})** · 전일 종가{pd_} {LT.fmt_px(r['price'], r['currency'])}"
+        + (f" · 점수 **{math.floor(sc)} / 100**" if (np.isfinite(sc) and v != "⚪") else ""))
+    if raw is not None:
+        _lt_peak_line(LT, raw, r["currency"])
+    G = r["cfg"]["grades"]
+    st.caption(f"등급 기준: 🟢 {G['🟢']}점 이상 · 🟡 {G['🟡']}–{G['🟢'] - 1}점 · 🟠 {G['🟠']}–{G['🟡'] - 1}점 · 🔴 {G['🟠']}점 미만 · 적자 기업은 최대 🟠")
+    for c in r["cond"]:
+        st.markdown(f"- 🔁 {c}")
+
+
+def _lt_detail(LT, r):
+    rows = []
+    for x in r["rows"]:
+        rows.append({"지표": x["지표"], "지금": x["값"], f"과거 범위 (약 {r['hist_years']:.0f}년)": x["과거범위"],
+                     "지금 위치": x["위치"] if x["위치"] != "-" else (x["why"] or "-"), "점수": x["점수"], "비중": f"{x['가중치']}%"})
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.caption("PER·PBR은 이 종목의 과거와 비교해 낮을수록, 배당수익률은 높을수록 높은 점수 · ROE는 5% 이하 0점 ~ 20% 이상 100점 · "
+               "선행 PER이 지금 PER보다 낮으면(이익 증가 예상) 높은 점수 · 자료 없는 지표는 빼고 나머지로 평균")
+    if r["flags"]:
+        st.markdown("**🔎 값 확인 필요** (야후 값과 재무제표로 직접 계산한 값이 크게 다름)")
+        for k, t in r["flags"].items():
+            st.markdown(f"- {LT.LABEL[k]}: {t}")
+    else:
+        st.caption("✅ 야후 값과 재무제표로 직접 계산한 값이 서로 맞아요 (PER·PBR·ROE·배당수익률 대조)")
+    for n in r["notes"]:
+        st.caption(f"ℹ️ {n}")
+    st.caption((f"출처: Yahoo Finance · 재무 기준 {pd.Timestamp(r['fin_date']):%Y-%m-%d} ({r['fin_kind']})" if r["fin_date"] is not None
+                else "출처: Yahoo Finance")
+               + (f" · 전일 종가 {pd.Timestamp(r['price_date']):%Y-%m-%d} 기준 (야후 PER·PBR도 이 가격으로 환산)" if r["price_date"] is not None else "") + f" · 조회 {r['fetched']}"
+               + " · 과거 범위는 야후 연간 재무 기준이라 약 3~4년")
+    if r["next_check"] is not None:
+        st.markdown(f"**📅 다음 점검**: {pd.Timestamp(r['next_check']):%Y-%m-%d} ({r['next_src']})")
+
+
+def _lt_plan(LT, r):
+    P = r["cfg"]["plan"]
+    st.markdown("#### 🧺 분할 매수 계획 (🟢일 때만)")
+    c1, c2 = st.columns(2)
+    sat = c1.number_input("위성 계좌 금액 (원)", min_value=0.0, value=float(st.session_state.get("lt_sat", 1_000_000.0)), step=100_000.0, key="lt_sat")
+    mw = c2.number_input("종목당 최대 비중 (위성 계좌 대비 %)", min_value=1.0, max_value=100.0, value=float(P["max_weight"]), step=5.0, key="lt_mw")
+    cur = r["currency"]
+    rate = 1.0 if cur == "KRW" else (KRW_RATE if cur == "USD" else None)
+    if rate is None:
+        st.caption(f"{cur} 환율을 몰라 금액을 원화로만 보여 드려요.")
+    pl = LT.plan(r, sat / (rate or 1.0), mw)
+    won = lambda x: f"₩{x * (rate or 1.0):,.0f}"  # noqa: E731
+    st.markdown(f"이 종목 최대 금액: **{won(pl['cap'])}** (위성 계좌의 {pl['max_weight']:g}%)" + (f" · 환율 {KRW_RATE:,.0f}" if cur == "USD" else ""))
+    st.dataframe(pd.DataFrame([{"차수": x["차수"], "비중": x["비중"], "금액": won(x["금액"]) + (f" ({LT.fmt_px(x['금액'], cur)})" if cur == "USD" else ""),
+                                "약 몇 주": f"{x['금액'] / r['price']:.2f}" if (r["price"] and rate) else "-", "조건": x["조건"]} for x in pl["rows"]]),
+                 hide_index=True, use_container_width=True)
+    st.caption("2·3차는 '시간(2~3개월)' 또는 '추가 하락' 중 먼저 오는 쪽. 그 전에 판정이 🟡 이하로 바뀌면 추가 매수를 멈추고 다시 점검 · "
+               "1주가 안 되면 토스 소수점 매수(시장가)로")
+
+
+def _lt_bottom_chart(LT, ba, key, height=620):
+    """캔들 + 거래량 + OBV, 흔적마다 표시: ▲투매 · ★속임수 하락 · ◆반등 캔들 · 보라선 OBV 다이버전스 · 점선 하락 추세선 · 이동평균 · 바닥 박스 · 매수 구간"""
+    t = ba["tf"][key]
+    if not t.get("ok"):
+        st.caption(t.get("why", "자료 부족"))
+        return
+    df = t["df"]
+    show = df.iloc[-{"D": 250, "W": 156, "M": 72}[key]:]
+    x0s = show.index[0]
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, row_heights=[0.62, 0.19, 0.19], vertical_spacing=0.025,
+                        subplot_titles=(None, "거래량 (주황 = 투매 봉)", "OBV (거래량 누적 · 매집 흔적)"))
+    fig.add_trace(go.Candlestick(x=show.index, open=show["Open"], high=show["High"], low=show["Low"], close=show["Close"],
+                                 name=t["name"], increasing_line_color="#e03131", decreasing_line_color="#1971c2"), row=1, col=1)
+    ma = t["ma"].reindex(show.index)
+    fig.add_trace(go.Scatter(x=show.index, y=ma, mode="lines", line=dict(color="#868e96", width=1.2),
+                             name=f"{t['ma_n']}{'일' if key == 'D' else '주' if key == 'W' else '개월'} 이동평균 (추세 전환)"), row=1, col=1)
+    mk = t["marks"]
+    vc = ["#e03131" if c >= o else "#1971c2" for o, c in zip(show["Open"], show["Close"])]
+    if "climax" in mk:
+        ci = show.index.get_indexer([mk["climax"]], method="nearest")[0]
+        if 0 <= ci < len(vc) and abs((show.index[ci] - mk["climax"]).days) <= {"D": 3, "W": 7, "M": 31}[key]:
+            vc[ci] = "#f76707"
+    fig.add_trace(go.Bar(x=show.index, y=show["Volume"], marker_color=vc, name="거래량", opacity=0.7, showlegend=False), row=2, col=1)
+    fig.add_trace(go.Scatter(x=show.index, y=t["obv"].reindex(show.index), mode="lines", line=dict(color="#ae3ec9", width=1.2),
+                             name="OBV", showlegend=False), row=3, col=1)
+    lvl = t["lvl"]
+    if lvl in (1, 2) and t["C"].get("base"):     # 바닥 박스 (바닥 다지기 확인 시)
+        fig.add_shape(type="rect", x0=max(t["trough_date"], x0s), x1=show.index[-1], y0=t["trough"], y1=t["box_high"],
+                      line=dict(color="#2f9e44", width=1), fillcolor="rgba(47,158,68,0.07)", row=1, col=1)
+    if lvl >= 0:
+        fig.add_hline(y=t["trough"], line=dict(color="#c92a2a", dash="dash", width=1), row=1, col=1,
+                      annotation_text="바닥 (깨지면 실패 경고)", annotation_position="bottom left")
+    z = ba.get("zones")
+    if z and z["base"] == key:
+        for (lab, lo, hi, _), col in zip(z["rows"], ("rgba(64,192,87,0.16)", "rgba(64,192,87,0.26)", "rgba(64,192,87,0.38)")):
+            fig.add_hrect(y0=lo, y1=hi, fillcolor=col, line_width=0, row=1, col=1, annotation_text=lab, annotation_position="top left")
+    if "line" in mk and mk["line"][0] >= x0s:
+        a0, y0, a1, y1 = mk["line"]
+        fig.add_trace(go.Scatter(x=[a0, a1], y=[y0, y1], mode="lines", line=dict(color="#f08c00", dash="dot", width=1.5),
+                                 name="하락 추세선 (돌파 = 추세 전환)"), row=1, col=1)
+
+    def _pt(dt, price, sym, col, name, label):
+        if dt is not None and dt >= x0s:
+            fig.add_trace(go.Scatter(x=[dt], y=[price], mode="markers+text", text=[label], textposition="bottom center",
+                                     textfont=dict(size=11, color=col), marker=dict(symbol=sym, size=14, color=col), name=name), row=1, col=1)
+    if "climax" in mk:
+        cdt = show.index[show.index.get_indexer([mk["climax"]], method="nearest")[0]]
+        _pt(cdt, float(show.loc[cdt, "Low"]) * 0.97, "triangle-up", "#f76707", "투매 흔적", "투매")
+    if "spring" in mk:
+        _pt(mk["spring"][0], mk["spring"][1] * 0.98, "star", "#2f9e44", "속임수 하락 후 회복", "스프링")
+    if "candle" in mk:
+        _pt(mk["candle"], float(df.loc[mk["candle"], "Low"]) * 0.97, "diamond", "#1c7ed6", "반등 캔들", "반등캔들")
+    if "div" in mk and mk["div"][0] >= x0s:
+        d0, p0_, d1, p1_ = mk["div"]
+        fig.add_trace(go.Scatter(x=[d0, d1], y=[p0_, p1_], mode="lines+markers", line=dict(color="#ae3ec9", width=2),
+                                 name="매집: 가격 저점 (OBV는 높아짐)"), row=1, col=1)
+        ob = t["obv"]
+        fig.add_trace(go.Scatter(x=[d0, d1], y=[float(ob.loc[d0]), float(ob.loc[d1])], mode="lines+markers",
+                                 line=dict(color="#ae3ec9", width=2), showlegend=False), row=3, col=1)
+    if lvl >= 0 and t["n_after"] > 0 and t["C"].get("exhaust"):      # 매도 고갈 구간 (바닥 뒤 거래량 감소)
+        fig.add_vrect(x0=max(t["trough_date"], x0s), x1=show.index[-1], fillcolor="rgba(250,176,5,0.07)", line_width=0, row=2, col=1)
+    fig.update_layout(height=height, xaxis_rangeslider_visible=False, margin=dict(l=10, r=10, t=40, b=10),
+                      legend=dict(orientation="h", y=1.08, font=dict(size=11)), showlegend=True)
+    st.plotly_chart(fig, use_container_width=True)
+
+
+def _lt_bottom(LT, raw, r, crypto=False):
+    st.markdown("### 📉 차트 바닥 분석 (스마트 머니 흔적)")
+    try:
+        ba = LT.bottom_analysis(raw, crypto=crypto)
+    except Exception as e:
+        st.error(f"바닥 분석을 하지 못했어요 ({type(e).__name__}: {e}).")
+        return
+    if not ba.get("ok"):
+        st.info(f"바닥 분석 불가: {ba.get('why')}")
+        return
+    ov = ba["overall"]
+    box = st.success if ov.startswith("✅") else st.warning if ov.startswith("⏳") else st.error if ov.startswith("🔻") else st.info
+    tfs = " · ".join(f"{ba['tf'][k]['name']} {ba['tf'][k]['stage'] if ba['tf'][k]['ok'] else '자료 부족'}" for k in ("M", "W", "D"))
+    box(f"#### {ov}\n{tfs}")
+    if ba.get("asof") is not None:
+        st.caption(f"🕒 차트 해석 기준: {pd.Timestamp(ba['asof']):%Y-%m-%d} 봉까지 (오늘 봉은 장중 미완성일 수 있어 빼고 전일 봉까지만 봐요)")
+    v = r["verdict"] if r else "⚪"
+    if ba["buy"]:
+        st.caption({"🟢": "가격 지표도 과거 대비 싼 편이고 차트 바닥도 확인 — 둘이 함께 맞는 구간이에요.",
+                    "🟡": "차트 바닥은 확인, 가격 지표는 보통 — 1차는 작게 시작하는 게 무난해요.",
+                    "🟠": "차트는 바닥이지만 가격 지표는 비싼 편 — 바닥 반등만 노리는 매매가 될 수 있어요.",
+                    "🔴": "차트는 바닥이지만 가격 지표는 많이 비쌈 — 크게 사기엔 근거가 약해요."}.get(v, ""))
+    z = ba.get("zones")
+    if not z and ba.get("no_box"):
+        st.caption(f"📦 {ba['no_box']}")
+    if z:
+        if z["fail_now"]:
+            st.error(f"⚠️ 바닥 실패 경고: 지금 가격이 바닥({LT.fmt_px(z['low'], r['currency'] if r else '')}) 아래예요. "
+                     "바닥이 아니었을 수 있으니 추가 매수 전에 다시 판단하세요.")
+        cur = r["currency"] if r else ""
+        p_now = ba["tf"]["D"]["close"] if ba["tf"]["D"].get("ok") else None
+        where = ("지금 가격은 " + ", ".join(z["now_in"]) + " 구간 안") if z["now_in"] else \
+                ("지금 가격은 1차 구간보다 위 → 1차 가격까지 내려오길 기다리기" if p_now and p_now > z["rows"][0][2] else "지금 가격은 구간 사이")
+        st.markdown(f"**분할 매수 구간** ({z['base_name']} 바닥 박스 {LT.fmt_px(z['low'], cur)} ~ {LT.fmt_px(z['high'], cur)} 기준) · {where}")
+        c1, c2 = st.columns(2)
+        sat = c1.number_input("위성 계좌 금액 (원)", min_value=0.0, value=float(st.session_state.get("lt_sat", 1_000_000.0)), step=100_000.0, key="lt_sat")
+        mw = c2.number_input("이 종목 최대 비중 (위성 계좌 대비 %)", min_value=1.0, max_value=100.0, value=20.0, step=5.0, key="lt_mw")
+        rate = 1.0 if cur == "KRW" else (KRW_RATE if cur == "USD" else None)
+        cap = sat * mw / 100
+        rows = []
+        for lab, lo, hi, desc in z["rows"]:
+            pct = int(lab.split()[1].rstrip("%"))
+            amt = cap * pct / 100
+            mid = (lo + hi) / 2
+            rows.append({"차수": lab, "가격대": f"{LT.fmt_px(lo, cur)} ~ {LT.fmt_px(hi, cur)}", "설명": desc, "금액": f"₩{amt:,.0f}",
+                         "약 몇 주": f"{amt / (mid * rate):.2f}" if rate else "-"})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.caption(f"바닥 실패 경고 가격: 종가가 {LT.fmt_px(z['fail'], cur)} 아래로 내려가면 경고만 표시해요 (손절 여부는 직접 판단). "
+                   + ("구간에 닿기 전까지는 사지 않는 게 원칙이에요." if not ba["buy"] else "") +
+                   " · 1주가 안 되면 토스 소수점 매수(시장가)로")
+    # 근거 표
+    rows = []
+    for c in LT.CHECK_LABEL:
+        row = {"흔적": LT.CHECK_LABEL[c]}
+        for k in ("M", "W", "D"):
+            t = ba["tf"][k]
+            row[t["name"]] = ("✅" if t["C"].get(c) else "❌") if t.get("ok") else "-"
+        row["판단 기준"] = LT.CHECK_HOW[c]
+        rows.append(row)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    with st.expander("🔍 근거 상세 (날짜·거래량·추세선 값)"):
+        for k in ("M", "W", "D"):
+            t = ba["tf"][k]
+            if not t.get("ok"):
+                st.markdown(f"**{t['name']}**: {t.get('why')}")
+                continue
+            st.markdown(f"**{t['name']} — {t['stage']}** · 고점 대비 {t['dd']:.0f}% · 바닥 {t['trough_date']:%Y-%m-%d} "
+                        f"({LT.fmt_px(t['trough'], r['currency'] if r else '')})")
+            for c, d in t["D"].items():
+                st.markdown(f"- {'✅' if t['C'].get(c) else '❌'} {LT.CHECK_LABEL[c]}: {d}")
+    tf_pick = st.radio("차트", ["일봉", "주봉", "월봉"], horizontal=True, key="lt_tf")
+    try:
+        _lt_bottom_chart(LT, ba, {"일봉": "D", "주봉": "W", "월봉": "M"}[tf_pick])
+    except Exception as e:
+        st.caption(f"차트를 그리지 못했어요 ({type(e).__name__}: {e})")
+    st.caption("차트 표시: 🔶주황 거래량 막대·▲ = 투매 · ★ = 속임수 하락 후 회복 · ◆ = 반등 캔들 · 보라 선 = 매집(가격 저점은 낮은데 OBV 저점은 높아짐) · "
+               "주황 점선 = 하락 추세선 · 회색 선 = 이동평균 · 초록 상자 = 바닥 박스 · 초록 띠 = 1·2·3차 구간 · 빨간 점선 = 바닥(실패 경고) · 노란 배경(거래량) = 매도 고갈 구간")
+    st.caption("단계: 🔻 하락 중 → ⏳ 바닥 형성 중(바닥을 다시 안 깨고 버티는 중) → ✅ 바닥 확인(바닥 다지기 + 추세 전환 + 흔적 3개 이상) · ↗️ 바닥 후 크게 반등(추격 주의). "
+               "주봉 바닥 확인 + 일봉 바닥 형성 이상이면 '분할 매수 유효'. ⚠️ 차트 흔적은 백테스트로 검증한 규칙이 아니라 차트를 대신 읽어 주는 체크리스트예요.")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _lt_fetch_px(ticker, ver=""):
+    return _lt_mod().fetch_ohlcv(ticker, yf)
+
+
+def _lt_universe():
+    """바닥 흔적을 훑을 개별주 목록 (국내·미국, ETF·코인 제외) → ((티커, 이름, 섹터, 시장), ...)"""
+    out = []
+    for mk, g in SCREEN_UNIVERSE.items():
+        if not mk.startswith(("🇰🇷", "🇺🇸")):
+            continue
+        for sec, items in g.items():
+            if sec.startswith("ETF"):
+                continue
+            for t, n in items:
+                out.append((t, n, sec, "국내" if mk.startswith("🇰🇷") else "미국"))
+    return tuple(dict((x[0], x) for x in out).values())
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _lt_bottom_rank(universe, ver=""):
+    """전 종목 6년 일봉을 20개씩 묶어 받아 바닥 분석 → 흔적(✅) 개수로 순위. (6시간 저장)"""
+    LT = _lt_mod()
+    rows, fails = [], 0
+    tick = [u[0] for u in universe]
+    meta = {u[0]: u for u in universe}
+    for i in range(0, len(tick), 20):
+        part = tick[i:i + 20]
+        try:
+            big = yf.download(part, period="6y", interval="1d", group_by="ticker", auto_adjust=False, progress=False, threads=True, timeout=30)
+        except Exception:
+            fails += len(part)
+            continue
+        for t in part:
+            try:
+                d = big[t] if isinstance(big.columns, pd.MultiIndex) else big
+                d = d[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+                if getattr(d.index, "tz", None) is not None:
+                    d.index = d.index.tz_localize(None)
+                if len(d) < 260:
+                    continue
+                ba = LT.bottom_analysis({"ohlcv": d, "ticker": t})
+                br = LT.bottom_brief(ba)
+                if not br:
+                    continue
+                pk = LT.peak_info({"ohlcv": d, "ticker": t})
+                n_ok = sum(str(v).count("✅") for k, v in br.items() if k in LT.CHECK_LABEL.values())
+                _, nm, sec, mk = meta[t]
+                cur = "KRW" if mk == "국내" else "USD"
+                rows.append({"종목": f"{nm} ({t})", "시장": mk, "섹터": sec, "✅ 개수": n_ok,
+                             "52주 고점": LT.fmt_px(pk["hi52"], cur) if pk else "-", "고점 대비": f"{pk['dd52']:+.1f}%" if pk else "-", **br,
+                             "기준 봉": f"{pd.Timestamp(ba['asof']):%m-%d}" if ba.get("asof") is not None else "-",
+                             "_lvl": (2 if ba["buy"] else 1 if ba["overall"].startswith("⏳") else 0 if ba["overall"].startswith("🔻") else -1),
+                             "_skip": ba["overall"].startswith(("➖", "↗️"))})
+            except Exception:
+                fails += 1
+        del big
+    return rows, fails
+
+
+def render_today_bottom():
+    """🟢 오늘의 매수 아래: 전 종목 중 차트 바닥 흔적(✅)이 가장 많은 종목 (참고 · 매수 규칙과 별개)"""
+    LT = _lt_mod()
+    if LT is None:
+        return
+    st.divider()
+    st.markdown("#### 📉 차트 바닥 흔적이 가장 좋은 종목 (참고)")
+    uni = _lt_universe()
+    st.caption(f"국내·미국 개별주 {len(uni)}개를 🌱 장기 투자 탭과 같은 기준으로 훑어서, 바닥 흔적 ✅가 가장 많은 종목만 골라요. "
+               "오늘의 매수 신호와는 별개예요 · 큰 하락이 없거나 이미 바닥에서 크게 오른 종목은 빼요.")
+    if st.button("🔎 바닥 흔적 좋은 종목 찾기", key="today_bottom_btn", help="처음엔 1~3분, 이후 6시간은 저장된 결과를 써요."):
+        st.session_state["today_bottom_on"] = True
+    if not st.session_state.get("today_bottom_on"):
+        return
+    with st.spinner(f"{len(uni)}종목 6년 차트 받아서 분석 중... (처음 한 번은 몇 분 걸려요)"):
+        rows, fails = _lt_bottom_rank(uni, LT.VERSION)
+    cand = [r for r in rows if not r["_skip"]]
+    if not cand:
+        st.info("지금은 큰 하락 뒤 바닥 흔적이 보이는 종목이 없어요.")
+        return
+    cand.sort(key=lambda r: (-r["✅ 개수"], -r["_lvl"]))
+    top_n = cand[0]["✅ 개수"]
+    top = [r for r in cand if r["✅ 개수"] >= max(1, top_n - 2)][:10]
+    best = [r["종목"] for r in cand if r["✅ 개수"] == top_n]
+    st.success(f"✅가 가장 많은 종목 ({top_n}/14개): **{', '.join(best[:5])}**" + (f" 외 {len(best) - 5}개" if len(best) > 5 else ""))
+    df = pd.DataFrame(top).drop(columns=["_lvl", "_skip"])
+    st.dataframe(df, hide_index=True, use_container_width=True)
+    st.caption("✅ 개수 = 흔적 7개 × (일봉 + 주봉) 중 ✅인 칸 수 (최대 14) · 흔적 칸은 '일봉/주봉' 순서 · 같은 개수면 바닥 단계가 높은 순 · "
+               "전일 봉까지만 해석 (오늘 봉 제외) · "
+               f"분석 {len(rows)}종목" + (f" · 조회 실패 {fails}종목" if fails else "") +
+               " · 차트와 분할 매수 구간은 🌱 장기 투자 탭에서 종목을 골라 보세요.")
+
+
+def _lt_coin(LT, sym, name):
+    """코인: 가격 지표 없이 차트 바닥 분석만 (야후 'BTC-USD' 같은 달러 시세, 일봉은 한국 시간 오전 9시 마감)"""
+    ysym = sym.split("/")[0] + "-USD"
+    with st.spinner(f"{name} 6년 차트 불러오는 중..."):
+        try:
+            raw = _lt_fetch_px(ysym, LT.VERSION)
+        except Exception as e:
+            st.error(f"{name} 시세를 불러오지 못했어요 ({type(e).__name__}).")
+            return
+    if raw is None or raw.get("ohlcv") is None or not len(raw["ohlcv"]):
+        st.error(f"야후에서 {ysym} 시세를 찾지 못했어요.")
+        return
+    try:
+        last = float(LT._drop_today(raw["ohlcv"], ysym)["Close"].iloc[-1])
+    except Exception:
+        last = None
+    st.info(f"### 🪙 {name} ({ysym})\n전일 종가 {LT.fmt_px(last, 'USD')} · 코인은 PER 같은 가격 지표가 없어 **차트 바닥 분석만** 봐요 · "
+            "변동성이 커서 '큰 하락'·'박스 높이' 기준을 주식보다 1.5~1.6배 넓게 잡아요")
+    _lt_peak_line(LT, raw, "USD")
+    st.divider()
+    _lt_bottom(LT, raw, {"verdict": "⚪", "currency": "USD"}, crypto=True)
+
+
+def render_longterm():
+    st.title("🌱 장기 투자 (위성)")
+    st.caption("종목을 고르면 ① **PER · 선행 PER · PBR · ROE · 배당수익률**로 지금 가격이 싼지 비싼지, "
+               "② **일봉·주봉·월봉 차트**에서 투매·매집·바닥 다지기 흔적을 찾아 분할 매수 구간을 보여 줘요. "
+               "스윙 매매(🟢 오늘의 매수)와는 별개인 위성 계좌용 화면이에요.")
+    LT = _lt_mod()
+    if LT is None:
+        return
+    cfg = LT.load_config()
+    st.caption(f"판정 엔진 longterm.py {getattr(LT, 'VERSION', '?')} · 설정 파일 {'longterm_config.json 사용' if os.path.exists(LT.CONFIG_FILE) else '없음 (기본값)'}")
+    t1, t2 = st.tabs(["🔎 종목 판정", "📋 관심 종목"])
+    with t1:
+        mode = st.radio("종목 고르기", ["📋 목록에서 선택", "⌨️ 직접 입력 (목록에 없는 종목)"], horizontal=True, key="lt_mode",
+                        label_visibility="collapsed")
+        q = ""
+        if mode.startswith("📋"):
+            m1, m2 = st.columns(2)
+            mk = m1.selectbox("🌏 시장", [k for k in SCREEN_UNIVERSE if k.startswith(("🇰🇷", "🇺🇸", "🪙"))], key="lt_mkt")
+            if mk.startswith("🪙"):                 # 코인: 섹터 없이 목록만 → 차트 바닥 분석만
+                items = [x for g in SCREEN_UNIVERSE[mk].values() for x in g]
+                coin = st.radio("🪙 코인", [t for t, _ in items], format_func=lambda t: f"{dict(items).get(t, t)} ({t.split('/')[0]})",
+                                horizontal=True, key="lt_coin")
+                _lt_coin(LT, coin, dict(items).get(coin, coin))
+                tk = None
+            else:
+                secs = [k for k in SCREEN_UNIVERSE[mk] if not k.startswith("ETF")]   # ETF는 재무제표가 없어 제외
+                sec = m2.selectbox("📂 섹터", secs, key=f"lt_sec_{mk}")
+                items = SCREEN_UNIVERSE[mk][sec]
+                tk = st.radio(f"🏢 {sec} 종목", [t for t, _ in items], format_func=lambda t: f"{t} ({dict(items).get(t, t)})",
+                              horizontal=True, key=f"lt_list_{mk}_{sec}")
+        else:
+            q = st.text_input("티커 또는 종목 이름 (예: NET, 클라우드플레어, 005930)", value=st.session_state.get("lt_tk", ""), key="lt_tk")
+            cand, why = _lt_resolve(q)
+            if len(cand) > 1:
+                tk = st.radio("어느 종목인가요?", cand, horizontal=True, key="lt_pick")
+            else:
+                tk = cand[0] if cand else ""
+            if why:
+                st.caption(why)
+        if tk is None:
+            pass
+        elif not tk:
+            if not (q or "").strip():
+                st.info("티커나 종목 이름을 입력하세요. 국내는 005930.KS처럼 .KS/.KQ를 붙이거나 6자리 코드만 써도 돼요.")
+        else:
+            with st.spinner("PER·PBR·재무제표·배당 불러오는 중... (6시간 저장)"):
+                try:
+                    raw = _lt_fetch(tk, LT.VERSION)
+                except Exception as e:
+                    raw = None
+                    st.error(f"데이터를 불러오지 못했어요 ({type(e).__name__}). 티커를 확인하거나 잠시 뒤 다시 시도하세요.")
+            if raw is not None and (raw.get("close") is None or not len(raw.get("close"))) \
+                    and not isinstance(raw.get("income_stmt"), pd.DataFrame):
+                st.error(f"야후에서 '{tk}' 자료를 찾지 못했어요. 티커가 맞는지 확인해 주세요 (국내는 .KS/.KQ, 미국은 영문 티커).")
+                raw = None
+            elif raw is not None and isinstance(raw.get("income_stmt"), pd.DataFrame) and raw["income_stmt"].empty \
+                    and isinstance(raw.get("quarterly_income_stmt"), pd.DataFrame) and raw["quarterly_income_stmt"].empty:
+                st.warning(f"'{tk}'는 주가는 있지만 재무제표가 없어요 (ETF·지수·신규 상장 등). 장기 판정은 개별 기업만 가능해요.")
+                raw = None
+            if raw is not None:
+                inp = {}
+                try:
+                    r = LT.evaluate(raw, cfg=cfg)
+                except Exception as e:
+                    r = None
+                    st.error(f"판정하지 못했어요 ({type(e).__name__}: {e}).")
+                if r is not None:
+                    _lt_card(LT, r, raw)
+                    _lt_detail(LT, r)
+                    st.divider()
+                    _lt_bottom(LT, raw, r)
+                    st.divider()
+                    s1, s2 = st.columns(2)
+                    if s1.button("💾 오늘 판정 저장 + 관심 종목에 추가", key="lt_save"):
+                        _lt_save(LT, LT.to_row(r, inp))
+                        _lt_wl_set(_lt_wl_get() + [tk])
+                        st.success("저장했어요. 📋 관심 종목 탭에서 날짜별 기록과 판정 변화를 볼 수 있어요.")
+                    s2.caption("앱이 재시작되면 저장한 기록이 지워질 수 있어요 → 📋 관심 종목 탭에서 watchlist.csv를 내려받아 보관하세요.")
+    with t2:
+        wl = list(dict.fromkeys(_lt_wl_get() + [t for t, _ in LT.read_tickers()]))
+        df = _lt_watch(LT)
+        wl = list(dict.fromkeys(wl + (df["ticker"].astype(str).tolist() if len(df) else [])))
+        a, b = st.columns([3, 1])
+        add = a.text_input("관심 종목 추가 (쉼표로 여러 개)", value="", key="lt_add")
+        if b.button("➕ 추가", key="lt_add_btn") and add.strip():
+            _lt_wl_set(_lt_wl_get() + add.split(","))
+            wl = list(dict.fromkeys(wl + [x.strip().upper() for x in add.split(",") if x.strip()]))
+        st.caption("관심 종목: " + (", ".join(wl) if wl else "없음") + " · 주소(?wl=)에 저장되니 북마크해 두세요")
+        if wl and st.button(f"🔄 관심 종목 {len(wl)}개 지금 다시 판정 (오늘 날짜로 저장)", key="lt_all"):
+            types = dict(LT.read_tickers())
+            prog = st.progress(0.0)
+            for n, t in enumerate(wl):
+                try:
+                    inp = {}
+                    r = LT.evaluate(_lt_fetch(t, LT.VERSION), cfg=cfg)
+                    _lt_save(LT, LT.to_row(r, inp))
+                except Exception as e:
+                    st.caption(f"{t}: 실패 ({type(e).__name__})")
+                prog.progress((n + 1) / len(wl))
+            df = _lt_watch(LT)
+        tab = LT.latest_table(df)
+        if len(tab):
+            st.dataframe(tab, hide_index=True, use_container_width=True)
+            ch = tab[tab["변화"].str.contains("→")]
+            for _, x in ch.iterrows():
+                st.markdown(f"- 🔔 **{x['종목']}** 판정 변화: {x['변화']}")
+            with st.expander("🗂️ 날짜별 기록 전체"):
+                st.dataframe(df.sort_values(["ticker", "date"]), hide_index=True, use_container_width=True)
+        else:
+            st.info("아직 저장된 판정이 없어요. 🔎 종목 판정에서 '오늘 판정 저장'을 누르거나 위 버튼으로 한 번에 판정하세요.")
+        c1, c2 = st.columns(2)
+        c1.download_button("⬇️ watchlist.csv 내려받기", df.to_csv(index=False).encode("utf-8-sig"), file_name="watchlist.csv",
+                           mime="text/csv", key="lt_dl", disabled=not len(df))
+        up = c2.file_uploader("⬆️ 예전 watchlist.csv 불러오기 (기록 합치기)", type=["csv"], key="lt_up")
+        if up is not None and st.session_state.get("lt_up_done") != up.name + str(up.size):
+            try:
+                old = pd.read_csv(up, encoding="utf-8-sig", dtype={"ticker": str})
+                for row in old.to_dict("records"):
+                    _lt_save(LT, {k: row.get(k) for k in LT.WATCH_COLS})
+                st.session_state["lt_up_done"] = up.name + str(up.size)
+                st.success(f"{len(old)}줄을 합쳤어요.")
+            except Exception as e:
+                st.error(f"불러오지 못했어요 ({type(e).__name__}).")
+        st.caption("기록 보관: Streamlit Cloud는 앱이 재시작되면 서버 파일이 지워져요. 저장한 기록은 내려받아 두고, "
+                   "다음에 '예전 watchlist.csv 불러오기'로 합치면 판정 변화를 비교할 수 있어요.")
+    st.divider()
+    st.caption("⚠️ 이 판정은 재무 지표 기반 **판단 보조**이며 **백테스트로 검증된 신호가 아닙니다.**")
+    st.caption("⚠️ 등급 기준·가중치는 임의로 정한 값입니다 (longterm_config.json에서 조정). "
+               "'싸다'는 과거 대비일 뿐, 실적이 나빠져서 싸진 경우도 있으니 큰 결정 전에는 최근 실적과 공시를 확인하세요.")
+
+
+# ==========================================
 # 1. 🪙 암호화폐 마켓
 # ==========================================
 if market_choice == "🪙 암호화폐 (Crypto)":
@@ -5848,6 +7218,10 @@ elif market_choice == "🟢 오늘의 매수":
         render_today()
     except Exception as e:
         st.error(f"오늘의 매수 목록을 만들지 못했어요 ({type(e).__name__}: {e}). 텔레그램 알림과 🔍 종목 상세로 확인하세요.")
+    try:
+        render_today_bottom()
+    except Exception as e:
+        st.caption(f"후보 종목 바닥 흔적을 만들지 못했어요 ({type(e).__name__}: {e}).")
 
 elif market_choice == "🔰 쉬운 보기 (Beginner)":
     st.title("🔍 종목 상세")
@@ -5916,6 +7290,12 @@ elif market_choice == "🧭 시장 국면 (참고)":
         render_regime()
     except Exception as e:
         st.error(f"시장 국면 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
+
+elif market_choice == "🌱 장기 투자 (위성)":
+    try:
+        render_longterm()
+    except Exception as e:
+        st.error(f"장기 투자 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
 
 elif market_choice == "🌊 자금 흐름 (Money Flow)":
     st.title("🌊 글로벌 자금 흐름")
