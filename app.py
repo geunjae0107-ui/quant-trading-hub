@@ -5,7 +5,6 @@ import pandas as pd
 import numpy as np
 import math
 import os
-import pandas_ta as ta  # noqa: F401  (df.ta 접근자 등록용)
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import requests
@@ -167,7 +166,7 @@ def _macro_metric(label, data, fmt, delta_fmt, delta_color="normal"):
 def get_sector_volumes(sectors_dict):
     all_tickers = [t.split(" ")[0] for ticks in sectors_dict.values() for t in ticks]
     try:
-        df = yf.download(all_tickers, period="5d", progress=False, timeout=10)
+        df = yf.download(all_tickers, period="5d", auto_adjust=True, progress=False, timeout=10)
         is_multi = isinstance(df.columns, pd.MultiIndex)
         vols = {}
         for sec, ticks in sectors_dict.items():
@@ -193,9 +192,15 @@ def get_sector_volumes(sectors_dict):
 # 지표 계산 (모든 지표는 '해당 봉까지의 데이터'만 사용 → 미래 참조 없음)
 # ==========================================
 def add_indicators(df):
-    """EMA는 pandas_ta, 나머지는 pandas로 직접 계산 (pandas_ta 버전별 컬럼명 차이로 깨지는 것을 방지)."""
-    df.ta.ema(length=20, append=True)
-    df.ta.ema(length=50, append=True)
+    """모든 지표를 pandas로 직접 계산 (2026-12-20: 관리가 끊긴 pandas_ta 의존성 제거 — 최신 numpy·pandas에서 설치 오류가 잦음).
+    EMA_20 · EMA_50은 pandas_ta와 같은 방식(첫 값 = 단순평균, adjust=False)으로 계산해 결과가 같음"""
+    for n in (20, 50):
+        c0 = df['close'].astype(float).copy()
+        if len(c0) >= n:
+            seed = c0.iloc[:n].mean()
+            c0.iloc[:n - 1] = np.nan
+            c0.iloc[n - 1] = seed
+        df[f'EMA_{n}'] = c0.ewm(span=n, adjust=False).mean()
     c, h, l, v = df['close'], df['high'], df['low'], df['volume']
     df['EMA_100'] = c.ewm(span=LONG_EMA, adjust=False, min_periods=LONG_EMA).mean()
 
@@ -1532,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v1.2.2 (2026-11-24 · 🧭 시장 국면 v2(참고) · 청산 A 확정: 본전 후 22일 최고가 − 3 ATR · 부분 익절·추가 매수 없음 · 확장 종목 universe.csv)"
+APP_VERSION = "v2.2.0 (2026-12-20 · 💵 금리 자료 대체 연결(FRED → 뉴욕 연은 → 내장 표) · 분할 매수 구간 계산 삭제 · 📉 바닥 분석 💬 한 줄 요약 · 🏠 홈·보유 종목 브리핑 · 메뉴 5개로 통합 · 🪙 코인 공포·탐욕)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -3034,7 +3039,7 @@ def closed_bars(df):
 # ==========================================
 # 데이터 로더 (모든 외부 호출 예외 처리 · 타임아웃 · 다중 소스 폴백)
 # ==========================================
-CRYPTO_EXCHANGES = ["binance", "okx", "bybit", "upbit", "kraken", "coinbase"]
+CRYPTO_EXCHANGES = ["okx", "kraken", "coinbase", "upbit", "bybit", "binance"]   # 2026-12-20: 바이낸스·바이비트는 미국 서버 접속 차단(451/403)이 잦아 뒤로
 EXCHANGE_LIMIT = {"upbit": 200}  # 거래소별 1회 조회 상한
 
 CRYPTO_DAILY_BARS = 730     # 코인 일봉은 약 2년치를 여러 번 나눠 받아 주봉 수요 구간을 충분히 계산
@@ -3286,7 +3291,7 @@ def load_yf_data(ticker, tf_label):
         return pd.DataFrame(), f"지원하지 않는 프레임: {tf_label}"
     period = "60d" if yf_tf in ["15m", "60m"] else ("2y" if yf_tf == "1d" else "10y")
     try:
-        df = yf.download(ticker, period=period, interval=yf_tf, progress=False, timeout=10)
+        df = yf.download(ticker, period=period, interval=yf_tf, auto_adjust=True, progress=False, timeout=10)
         out, err = _prep_yf_frame(df, tf_label)
         if tf_label == "1일" and out is not None and not out.empty:
             out = _patch_today_bar(out, ticker)
@@ -3312,7 +3317,7 @@ def _patch_today_bar(df, ticker):
         oh, om = MKT_SESSION[mkt][1]
         if now < now.normalize() + pd.Timedelta(hours=oh, minutes=om):
             return df
-        h = yf.download(ticker, period="5d", interval="60m", progress=False, timeout=10)
+        h = yf.download(ticker, period="5d", interval="60m", auto_adjust=True, progress=False, timeout=10)
         if h is None or h.empty:
             return df
         if isinstance(h.columns, pd.MultiIndex):
@@ -4038,7 +4043,7 @@ def _yf_batch(tickers, chunk=20):
     for i in range(0, len(tickers), chunk):
         part = tickers[i:i + chunk]
         try:
-            big = yf.download(part, period="2y", interval="1d", group_by="ticker", progress=False, threads=True, timeout=30)
+            big = yf.download(part, period="2y", interval="1d", group_by="ticker", auto_adjust=True, progress=False, threads=True, timeout=30)
         except Exception:
             continue
         if big is None or big.empty:
@@ -4678,7 +4683,7 @@ def _scan_all_markets():
 
 
 def render_today():
-    st.title("🟢 오늘의 매수")
+    _title("🟢 오늘의 매수")
     st.caption("텔레그램 알림과 같은 기준이에요 — 전 시장에서 **1차 매수가 유효한 실전 대상 개별주**만 보여 줘요.")
     if EXPANDED:
         n_kr = sum(1 for v in EXPANDED.values() if v == "KR")
@@ -4787,16 +4792,37 @@ def render_today():
 # 사이드바 네비게이션
 # ==========================================
 st.sidebar.title("🧭 PRO 퀀트 네비게이션")
-NAV = ["🟢 오늘의 매수", "🔍 종목 상세", "🧭 시장 국면 (참고)", "🌱 장기 투자 (위성)", "📚 참고 시장 (전문가)"]   # 포지션 관리 · 자금 흐름 탭은 숨김 (2026-11-24, 코드는 남겨 둠)
+NAV = ["🏠 홈", "🟢 스윙 매매", "🌱 장기 투자 (위성)", "🌍 시장·금리", "📚 참고 시장 (전문가)"]
+# 비슷한 화면은 묶고(맨 위 = 핵심 요약), 예전 화면은 그 아래 '하위 탭'으로
+SUBNAV = {"🟢 스윙 매매": ["🟢 오늘의 매수", "🔍 종목 상세"],
+          "🌍 시장·금리": ["🧭 시장 국면 (참고)", "💵 금리 국면", "🧺 금리별 유리한 자산"]}
+SUBKEY = {"🟢 스윙 매매": "sub_swing", "🌍 시장·금리": "sub_macro"}
+SUB_LABEL = {"🟢 오늘의 매수": "📋 오늘의 매수 목록", "🔍 종목 상세": "🔍 종목별 상세 분석",
+             "🧭 시장 국면 (참고)": "🧭 시장 국면 근거", "💵 금리 국면": "💵 금리 근거", "🧺 금리별 유리한 자산": "🧺 금리별 유리한 자산"}
+_OLD2GRP = {sub: grp for grp, subs in SUBNAV.items() for sub in subs}
+if st.session_state.get("nav") in _OLD2GRP:          # 예전 화면 이름(바로 가기 버튼 등)으로 오면 → 묶음 탭 + 하위 탭
+    _o = st.session_state["nav"]
+    st.session_state[SUBKEY[_OLD2GRP[_o]]] = _o
+    st.session_state["nav"] = _OLD2GRP[_o]   # 포지션 관리 · 자금 흐름 탭은 숨김 (2026-11-24, 코드는 남겨 둠)
 REF_TABS = ["📈 국내 주식 (KOSPI)", "🦅 미국 주식 (US Stock)", "🪙 암호화폐 (Crypto)", "📊 미국 ETF (US ETF)", "🥇 금·은 원자재 (Commodities)"]
 if st.session_state.get("nav") not in NAV:
     st.session_state["nav"] = NAV[0]
 nav = st.sidebar.radio("화면", NAV, key="nav",
                        help="매매 순서: 텔레그램 알림 → 🟢 오늘의 매수 → 🔍 종목 상세 → 주문 → 체결 즉시 손절 조건주문")
+GROUP_TOP = st.container()                         # 묶음 탭의 핵심 요약 (아래 화면 코드에서 채움)
+
+
+def _title(text):
+    """묶음 탭 안의 하위 화면은 제목을 한 단계 작게 (맨 위 큰 제목은 묶음 이름)"""
+    (st.subheader if nav in SUBNAV else st.title)(text)
+
+
 if nav == "📚 참고 시장 (전문가)":
     market_choice = st.sidebar.selectbox("시장 (참고·전문가용 차트)", REF_TABS, key="nav_ref")
-elif nav == "🔍 종목 상세":
-    market_choice = "🔰 쉬운 보기 (Beginner)"
+elif nav in SUBNAV:
+    _sub = st.radio("자세히 보기", SUBNAV[nav], horizontal=True, key=SUBKEY[nav], format_func=lambda x: SUB_LABEL.get(x, x),
+                    label_visibility="collapsed")
+    market_choice = "🔰 쉬운 보기 (Beginner)" if _sub == "🔍 종목 상세" else _sub
 else:
     market_choice = nav
 
@@ -4827,22 +4853,7 @@ EQUITY = _qp_num("eq", EQUITY_DEFAULT, 10_000.0, 1e13)
 RISK_PER_TRADE = _qp_num("risk", RISK_DEFAULT, 0.25, 5.0)
 SIZE_MODE = "v11"                                   # v1.1: 1차에 한 번에 · 2% 기준 수량 (사이드바 선택 없음)
 US_QTY_DEC = 0                                      # 미국 소수점 매수 안 함 (토스 소수점은 시장가만 → 시가 + 상한 지정가 주문과 안 맞음)
-st.sidebar.caption(f"🔖 엔진 {APP_VERSION}")
-_mh, _mdd, _typ = account_rules(RISK_PER_TRADE)
-with st.sidebar.expander("📏 매매 규칙 v1.2 (꼭 지키기)", expanded=False):
-    st.markdown(
-        f"- **매수**: 🟢 1차(스윕 후 회복)에만, 정한 수량을 **한 번에**. 2·3차 추가 매수 없음\n"
-        f"- **수량**: ₩{EQUITY * RISK_PER_TRADE / 100:,.0f}({RISK_PER_TRADE:g}%) ÷ 1주 손실, 소수점 버림. **0주면 건너뜀**, 남은 현금 안에서만\n"
-        f"- **주문**: 신호 다음 날 시가 · 상한 = 신호 종가 +{OPEN_CAP_PCT:g}% · 체결 즉시 손절 스탑\n"
-        f"- **동시 최대 3종목**, 같은 섹터는 1종목\n"
-        f"- **실전 대상**: 국내·미국 개별주만 (ETF·레버리지·코인·원자재·상장 1년 미만은 참고)\n"
-        f"- **매도 (추세 추종 A)**: 종가가 손익분기선(돌파선, 없으면 평단 + 1R) 위 마감 → 손절을 평단으로 · "
-        f"그 뒤 '최근 {EXIT_TRAIL_N}봉 최고가 − {EXIT_TRAIL_ATR:g} ATR'을 종가로 깨면 다음 날 시가 전량. 부분 익절·추가 매수 없음\n"
-        f"- **관리**: 주 1회 + 크게 빠진 날 장 마감 후 손절선 확인 · 50거래 전에는 규칙을 바꾸지 않음\n"
-        f"- **이번 달 손실 −{_mh:g}%** → 그 달 신규 매수 중단\n"
-        f"- **고점 대비 −{_mdd}%** → 매매 중단하고 점검\n"
-        f"- **조기 중단**: 15연속 손실 또는 누적 −16R\n"
-        f"- 매매 성적은 매매일지의 R로 따로 봐요")
+st.sidebar.caption(f"🔖 앱 버전 {APP_VERSION}")
 TF_OPTIONS = ["15분", "1시간", "4시간", "1일", "주봉", "월봉"]
 
 # ---------- 사이드바 하단: 선택한 트레이딩 룸에 맞는 매크로 지표만 표시 ----------
@@ -4885,56 +4896,43 @@ def _vix_note(lt=False):
 st.sidebar.divider()
 st.sidebar.markdown("##### 🌍 매크로 지표")
 
+_sidebar_krw()                                      # 모든 화면: 환율 · VIX (+ 아래 코인 공포·탐욕)
+_macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
+_vix_note(lt=(market_choice == "🌱 장기 투자 (위성)"))
 if market_choice == "🪙 암호화폐 (Crypto)":
     BTC_DOM = get_btc_dominance()
-    FNG = get_fear_greed()
+    FNG = get_fear_greed()                          # 탭 본문에서 씀 (사이드바 표시는 아래 공통 지수로)
     st.sidebar.metric("BTC 도미넌스", f"{BTC_DOM:.2f}%" if BTC_DOM is not None else "N/A")
-    st.sidebar.metric("공포·탐욕 지수 (F&G)", f"{FNG['value']} ({FNG['label']})" if FNG else "N/A")
-
-elif market_choice == "📈 국내 주식 (KOSPI)":
-    _sidebar_krw()
-
-elif market_choice == "🦅 미국 주식 (US Stock)":
-    _sidebar_krw()
-    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
-    _vix_note()
-
-elif market_choice == "📊 미국 ETF (US ETF)":
-    _sidebar_krw()
+elif market_choice in ("📊 미국 ETF (US ETF)", "🌊 자금 흐름 (Money Flow)", "💵 금리 국면", "🧺 금리별 유리한 자산"):
     _macro_metric("미국 10년물 국채 금리", get_us10y(), "{:.2f}%", "{:+.2f}%p", delta_color="inverse")
-
-elif market_choice == "🥇 금·은 원자재 (Commodities)":
-    _sidebar_krw()
+if market_choice in ("🥇 금·은 원자재 (Commodities)", "🌊 자금 흐름 (Money Flow)"):
     _macro_metric("달러 인덱스 (DXY)", get_dxy(), "{:.2f}", "{:+.2f}", delta_color="inverse")
 
-elif market_choice in ("🔰 쉬운 보기 (Beginner)", "🟢 오늘의 매수"):
-    _sidebar_krw()
 
-elif market_choice == "🌊 자금 흐름 (Money Flow)":
-    _sidebar_krw()
-    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
-    _vix_note()
-    _macro_metric("달러 인덱스 (DXY)", get_dxy(), "{:.2f}", "{:+.2f}", delta_color="inverse")
-    _macro_metric("미국 10년물 국채 금리", get_us10y(), "{:.2f}%", "{:+.2f}%p", delta_color="inverse")
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_crypto_fng():
+    """가상화폐 공포·탐욕 지수 (alternative.me, 비트코인 시장 기준, 하루 1번 갱신). (값, 전일 대비, 영문 단계) · 실패 시 None"""
+    try:
+        d = requests.get("https://api.alternative.me/fng/?limit=2", timeout=10).json()["data"]
+        v = int(d[0]["value"])
+        return v, (v - int(d[1]["value"]) if len(d) > 1 else None), d[0].get("value_classification", "")
+    except Exception:
+        return None
 
-elif market_choice == "🔎 스크리너 (Screener)":
-    _sidebar_krw()
-    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
-    _vix_note()
 
-elif market_choice == "💼 포지션 관리 (Position)":
-    _sidebar_krw()
+def _fng_label(v):
+    return "😱 극단적 공포" if v <= 24 else "😨 공포" if v <= 44 else "😐 중립" if v <= 55 else "🙂 탐욕" if v <= 74 else "🤑 극단적 탐욕"
 
-elif market_choice == "🧭 시장 국면 (참고)":
-    _sidebar_krw()
-    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
-    _vix_note()
 
-elif market_choice == "🌱 장기 투자 (위성)":
-    _sidebar_krw()
-    _macro_metric("VIX 변동성 지수", get_vix(), "{:.2f}", "{:+.2f}", delta_color="inverse")
-    _vix_note(lt=True)
-
+_fng = get_crypto_fng()
+if _fng:
+    st.sidebar.metric("🪙 가상화폐 공포·탐욕 지수", f"{_fng[0]} · {_fng_label(_fng[0])}",
+                      f"{_fng[1]:+d} (전일 대비)" if _fng[1] is not None else None, delta_color="off")
+else:
+    st.sidebar.metric("🪙 가상화폐 공포·탐욕 지수", "N/A")
+st.sidebar.caption("**공포·탐욕 지수**(0~100): 코인 가격 변동성·거래량·SNS·비트코인 비중 등을 섞은 투자 심리 점수 · "
+                   "0–24 극단적 공포(투매, 역사적으로 싸게 살 기회였던 경우가 많음) · 25–44 공포 · 45–55 중립 · 56–74 탐욕 · "
+                   "75–100 극단적 탐욕(과열, 추격 매수 주의) · 출처 alternative.me")
 st.sidebar.caption("조회 실패 시 N/A로 표시되며, 국면 점수에는 반영하지 않습니다.")
 
 
@@ -5305,9 +5303,9 @@ def rg_trust(r, mk):
 
 
 def render_regime():
-    st.title("🧭 시장 국면 (참고)")
+    _title("🧭 시장 국면 (참고)")
     st.caption("주식시장이 지금 **오르는 시기인지, 쉬어 가는 시기인지, 크게 빠지는 시기인지**를 신호등으로 보여 줘요. "
-               "**참고용**이에요 — 🟢 1차 매수 신호와 매매 규칙은 이 화면과 상관없이 그대로예요.")
+               "**참고용**이에요.")
     with st.spinner("지수·채권·금리·환율 전체 기간 데이터를 불러오는 중... (처음 한 번 1~2분 · 12시간 저장)"):
         res = {mk: rg_analyze(mk, RG_VERSION) for mk in RG_MARKETS}
     if not any(res.values()):
@@ -6468,10 +6466,6 @@ def _lt_bottom_chart(LT, ba, key, height=620):
     if lvl >= 0:
         fig.add_hline(y=t["trough"], line=dict(color="#c92a2a", dash="dash", width=1), row=1, col=1,
                       annotation_text="바닥 (깨지면 실패 경고)", annotation_position="bottom left")
-    z = ba.get("zones")
-    if z and z["base"] == key:
-        for (lab, lo, hi, _), col in zip(z["rows"], ("rgba(64,192,87,0.16)", "rgba(64,192,87,0.26)", "rgba(64,192,87,0.38)")):
-            fig.add_hrect(y0=lo, y1=hi, fillcolor=col, line_width=0, row=1, col=1, annotation_text=lab, annotation_position="top left")
     if "line" in mk and mk["line"][0] >= x0s:
         a0, y0, a1, y1 = mk["line"]
         fig.add_trace(go.Scatter(x=[a0, a1], y=[y0, y1], mode="lines", line=dict(color="#f08c00", dash="dot", width=1.5),
@@ -6502,6 +6496,74 @@ def _lt_bottom_chart(LT, ba, key, height=620):
     st.plotly_chart(fig, use_container_width=True)
 
 
+_BIG_CSS = ("font-size:1.25rem;font-weight:700;line-height:1.55;padding:0.6rem 0.9rem;margin:0.3rem 0 0.6rem 0;"
+            "border-left:5px solid {c};border-radius:6px;background:rgba(128,128,128,0.08)")
+
+
+def _big_line(text, color="#868e96", size=None):
+    css = _BIG_CSS.format(c=color) + (f";font-size:{size}" if size else "")
+    st.markdown(f'<div style="{css}">{text}</div>', unsafe_allow_html=True)
+
+
+def _josa(word, a, b):
+    ch = word[-1] if word else "가"
+    return a if ("가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28) else b
+
+
+_STAGE_SHORT = {0: "아직 하락 중", 1: "바닥을 만드는 중", 2: "바닥 확인", 3: "바닥에서 이미 크게 반등", -1: "큰 하락 없음"}
+
+
+def _tf_oneline(LT, t):
+    """한 차트(월·주·일봉)의 근거를 한 줄로: 단계 · 보이는 흔적 · 아직 없는 핵심 흔적"""
+    good = [LT.CHECK_LABEL[c] for c in LT.CHECK_LABEL if t["C"].get(c)]
+    miss = [LT.CHECK_LABEL[c] for c in ("base", "trend") if not t["C"].get(c)]
+    st_ = _STAGE_SHORT.get(t.get("lvl"), t.get("stage", ""))
+    s = f"{st_} (고점 대비 {t['dd']:.0f}%) · 흔적 {len(good)}/{len(LT.CHECK_LABEL)}개"
+    if good:
+        s += f" — {'·'.join(good)} ✅"
+    if miss and t.get("lvl") in (0, 1):
+        s += f" · {'·'.join(miss)}{_josa(miss[-1], '은', '는')} 아직"
+    return s
+
+
+def _bottom_summary(LT, ba):
+    """바닥 분석 전체를 초보자용 한 줄로 → (문장, 색)"""
+    R = {k: ba["tf"][k] for k in ("M", "W", "D") if ba["tf"][k].get("ok")}
+    by = {}
+    for k in ("M", "W", "D"):
+        if k in R:
+            by.setdefault(_STAGE_SHORT.get(R[k].get("lvl"), R[k].get("stage", "")), []).append(R[k]["name"])
+    names = lambda xs: "·".join(x.replace("봉", "") for x in xs) + "봉"
+    part1 = ", ".join(f"{names(v)}은 {k}" for k, v in by.items())
+    # 판단 기준 차트: 하락·바닥 단계에 있는 주봉 우선, 없으면 일봉 (큰 하락이 없거나 이미 반등했으면 생략)
+    focus = next((R[k] for k in ("W", "D") if k in R and R[k].get("lvl") in (0, 1, 2)), None)
+    part2 = ""
+    if focus:
+        lab = lambda c: LT.CHECK_LABEL[c].replace(" 흔적", "")
+        src = [focus] + ([R["D"]] if "D" in R and R["D"] is not focus and R["D"].get("lvl") in (0, 1, 2) else [])
+        good = [lab(c) for c in ("climax", "accum", "exhaust", "spring", "candle") if any(x["C"].get(c) for x in src)]
+        miss = [lab(c) for c in ("base", "trend") if not focus["C"].get(c)]
+        if good and miss:
+            part2 = f"{'·'.join(good[:3])} 흔적은 보이지만 {'·'.join(miss)}{_josa(miss[-1], '이', '가')} 아직이에요"
+        elif good:
+            part2 = f"{'·'.join(good[:3])} 흔적에 바닥 다지기·추세 전환까지 갖춰졌어요"
+        elif miss:
+            part2 = f"뚜렷한 바닥 흔적이 없고 {'·'.join(miss)}도 아직이에요"
+    ov = ba["overall"]
+    if ba["buy"]:
+        act, col = "👉 분할 매수 가능 구간", "#2f9e44"
+    elif ov.startswith("⏳"):
+        act, col = "👉 지금은 기다릴 때 (바닥이 확인되면 초록으로 바뀌어요)", "#f08c00"
+    elif ov.startswith("🔻"):
+        act, col = "👉 매수 보류 (떨어지는 칼날)", "#e03131"
+    elif ov.startswith("↗️"):
+        act, col = "👉 추격 금지 · 눌림(새 바닥 박스) 기다리기", "#1971c2"
+    else:
+        act, col = "👉 바닥 분석 대상이 아니에요 (상승·횡보 중)", "#868e96"
+    body = part1 + (". " + part2 if part2 else "") + "."
+    return body, act, col
+
+
 def _lt_bottom(LT, raw, r, crypto=False):
     st.markdown("### 📉 차트 바닥 분석 (스마트 머니 흔적)")
     try:
@@ -6516,6 +6578,12 @@ def _lt_bottom(LT, raw, r, crypto=False):
     box = st.success if ov.startswith("✅") else st.warning if ov.startswith("⏳") else st.error if ov.startswith("🔻") else st.info
     tfs = " · ".join(f"{ba['tf'][k]['name']} {ba['tf'][k]['stage'] if ba['tf'][k]['ok'] else '자료 부족'}" for k in ("M", "W", "D"))
     box(f"#### {ov}\n{tfs}")
+    try:
+        _sb, _sa, _sc = _bottom_summary(LT, ba)
+        st.markdown("**💬 한 줄 요약**")
+        _big_line(f"{_sb}<br>{_sa}", _sc)
+    except Exception:
+        pass
     if ba.get("asof") is not None:
         st.caption(f"🕒 차트 해석 기준: {pd.Timestamp(ba['asof']):%Y-%m-%d} 봉까지 (오늘 봉은 장중 미완성일 수 있어 빼고 전일 봉까지만 봐요)")
     v = r["verdict"] if r else "⚪"
@@ -6525,33 +6593,9 @@ def _lt_bottom(LT, raw, r, crypto=False):
                     "🟠": "차트는 바닥이지만 가격 지표는 비싼 편 — 바닥 반등만 노리는 매매가 될 수 있어요.",
                     "🔴": "차트는 바닥이지만 가격 지표는 많이 비쌈 — 크게 사기엔 근거가 약해요."}.get(v, ""))
     z = ba.get("zones")
-    if not z and ba.get("no_box"):
-        st.caption(f"📦 {ba['no_box']}")
-    if z:
-        if z["fail_now"]:
-            st.error(f"⚠️ 바닥 실패 경고: 지금 가격이 바닥({LT.fmt_px(z['low'], r['currency'] if r else '')}) 아래예요. "
-                     "바닥이 아니었을 수 있으니 추가 매수 전에 다시 판단하세요.")
-        cur = r["currency"] if r else ""
-        p_now = ba["tf"]["D"]["close"] if ba["tf"]["D"].get("ok") else None
-        where = ("지금 가격은 " + ", ".join(z["now_in"]) + " 구간 안") if z["now_in"] else \
-                ("지금 가격은 1차 구간보다 위 → 1차 가격까지 내려오길 기다리기" if p_now and p_now > z["rows"][0][2] else "지금 가격은 구간 사이")
-        st.markdown(f"**분할 매수 구간** ({z['base_name']} 바닥 박스 {LT.fmt_px(z['low'], cur)} ~ {LT.fmt_px(z['high'], cur)} 기준) · {where}")
-        c1, c2 = st.columns(2)
-        sat = c1.number_input("위성 계좌 금액 (원)", min_value=0.0, value=float(st.session_state.get("lt_sat", 1_000_000.0)), step=100_000.0, key="lt_sat")
-        mw = c2.number_input("이 종목 최대 비중 (위성 계좌 대비 %)", min_value=1.0, max_value=100.0, value=20.0, step=5.0, key="lt_mw")
-        rate = 1.0 if cur == "KRW" else (KRW_RATE if cur == "USD" else None)
-        cap = sat * mw / 100
-        rows = []
-        for lab, lo, hi, desc in z["rows"]:
-            pct = int(lab.split()[1].rstrip("%"))
-            amt = cap * pct / 100
-            mid = (lo + hi) / 2
-            rows.append({"차수": lab, "가격대": f"{LT.fmt_px(lo, cur)} ~ {LT.fmt_px(hi, cur)}", "설명": desc, "금액": f"₩{amt:,.0f}",
-                         "약 몇 주": f"{amt / (mid * rate):.2f}" if rate else "-"})
-        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-        st.caption(f"바닥 실패 경고 가격: 종가가 {LT.fmt_px(z['fail'], cur)} 아래로 내려가면 경고만 표시해요 (손절 여부는 직접 판단). "
-                   + ("구간에 닿기 전까지는 사지 않는 게 원칙이에요." if not ba["buy"] else "") +
-                   " · 1주가 안 되면 토스 소수점 매수(시장가)로")
+    if z and z["fail_now"]:
+        st.error(f"⚠️ 바닥 실패 경고: 지금 가격이 바닥({LT.fmt_px(z['low'], r['currency'] if r else '')}) 아래예요. "
+                 "바닥이 아니었을 수 있으니 추가 매수 전에 다시 판단하세요.")
     # 근거 표
     rows = []
     for c in LT.CHECK_LABEL:
@@ -6568,6 +6612,8 @@ def _lt_bottom(LT, raw, r, crypto=False):
             if not t.get("ok"):
                 st.markdown(f"**{t['name']}**: {t.get('why')}")
                 continue
+            _big_line(f"{t['name']} 요약 · {_tf_oneline(LT, t)}", {0: "#e03131", 1: "#f08c00", 2: "#2f9e44", 3: "#1971c2"}.get(t.get("lvl"), "#868e96"),
+                      size="1.08rem")
             st.markdown(f"**{t['name']} — {t['stage']}** · 고점 대비 {t['dd']:.0f}% · 바닥 {t['trough_date']:%Y-%m-%d} "
                         f"({LT.fmt_px(t['trough'], r['currency'] if r else '')})")
             for c, d in t["D"].items():
@@ -6578,7 +6624,7 @@ def _lt_bottom(LT, raw, r, crypto=False):
     except Exception as e:
         st.caption(f"차트를 그리지 못했어요 ({type(e).__name__}: {e})")
     st.caption("차트 표시: 🔶주황 거래량 막대·▲ = 투매 · ★ = 속임수 하락 후 회복 · ◆ = 반등 캔들 · 보라 선 = 매집(가격 저점은 낮은데 OBV 저점은 높아짐) · "
-               "주황 점선 = 하락 추세선 · 회색 선 = 이동평균 · 초록 상자 = 바닥 박스 · 초록 띠 = 1·2·3차 구간 · 빨간 점선 = 바닥(실패 경고) · 노란 배경(거래량) = 매도 고갈 구간")
+               "주황 점선 = 하락 추세선 · 회색 선 = 이동평균 · 초록 상자 = 바닥 박스 · 빨간 점선 = 바닥(실패 경고) · 노란 배경(거래량) = 매도 고갈 구간")
     st.caption("단계: 🔻 하락 중 → ⏳ 바닥 형성 중(바닥을 다시 안 깨고 버티는 중) → ✅ 바닥 확인(바닥 다지기 + 추세 전환 + 흔적 3개 이상) · ↗️ 바닥 후 크게 반등(추격 주의). "
                "주봉 바닥 확인 + 일봉 바닥 형성 이상이면 '분할 매수 유효'. ⚠️ 차트 흔적은 백테스트로 검증한 규칙이 아니라 차트를 대신 읽어 주는 체크리스트예요.")
 
@@ -6833,6 +6879,797 @@ def render_longterm():
 # ==========================================
 # 1. 🪙 암호화폐 마켓
 # ==========================================
+
+
+# ==========================================
+# 🏠 홈 · 💵 금리 국면 · 🧺 금리별 유리한 자산  (2026-12-11)
+#   데이터: 미국 기준금리·국채 금리 = FRED(미 연준 세인트루이스, 키 불필요) · 자산 가격 = Yahoo Finance
+#   실패하면 야후 3개월 국채(^IRX) 흐름으로 대신 추정하고 화면에 표시
+# ==========================================
+FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}"
+NYFED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate={a}&endDate={b}"
+_HTTP_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+            "Accept": "text/csv,application/json,*/*"}
+
+# 연준 기준금리(상단) 변경 내장 표 — FRED·뉴욕연은 둘 다 막혔을 때만 쓰는 마지막 대체 (1994-02 ~ 2025-12)
+FED_TABLE = [
+    ("1993-12-31", 3.00), ("1994-02-04", 3.25), ("1994-03-22", 3.50), ("1994-04-18", 3.75), ("1994-05-17", 4.25), ("1994-08-16", 4.75),
+    ("1994-11-15", 5.50), ("1995-02-01", 6.00), ("1995-07-06", 5.75), ("1995-12-19", 5.50), ("1996-01-31", 5.25), ("1997-03-25", 5.50),
+    ("1998-09-29", 5.25), ("1998-10-15", 5.00), ("1998-11-17", 4.75), ("1999-06-30", 5.00), ("1999-08-24", 5.25), ("1999-11-16", 5.50),
+    ("2000-02-02", 5.75), ("2000-03-21", 6.00), ("2000-05-16", 6.50), ("2001-01-03", 6.00), ("2001-01-31", 5.50), ("2001-03-20", 5.00),
+    ("2001-04-18", 4.50), ("2001-05-15", 4.00), ("2001-06-27", 3.75), ("2001-08-21", 3.50), ("2001-09-17", 3.00), ("2001-10-02", 2.50),
+    ("2001-11-06", 2.00), ("2001-12-11", 1.75), ("2002-11-06", 1.25), ("2003-06-25", 1.00), ("2004-06-30", 1.25), ("2004-08-10", 1.50),
+    ("2004-09-21", 1.75), ("2004-11-10", 2.00), ("2004-12-14", 2.25), ("2005-02-02", 2.50), ("2005-03-22", 2.75), ("2005-05-03", 3.00),
+    ("2005-06-30", 3.25), ("2005-08-09", 3.50), ("2005-09-20", 3.75), ("2005-11-01", 4.00), ("2005-12-13", 4.25), ("2006-01-31", 4.50),
+    ("2006-03-28", 4.75), ("2006-05-10", 5.00), ("2006-06-29", 5.25), ("2007-09-18", 4.75), ("2007-10-31", 4.50), ("2007-12-11", 4.25),
+    ("2008-01-22", 3.50), ("2008-01-30", 3.00), ("2008-03-18", 2.25), ("2008-04-30", 2.00), ("2008-10-08", 1.50), ("2008-10-29", 1.00),
+    ("2008-12-16", 0.25), ("2015-12-17", 0.50), ("2016-12-15", 0.75), ("2017-03-16", 1.00), ("2017-06-15", 1.25), ("2017-12-14", 1.50),
+    ("2018-03-22", 1.75), ("2018-06-14", 2.00), ("2018-09-27", 2.25), ("2018-12-20", 2.50), ("2019-08-01", 2.25), ("2019-09-19", 2.00),
+    ("2019-10-31", 1.75), ("2020-03-04", 1.25), ("2020-03-16", 0.25), ("2022-03-17", 0.50), ("2022-05-05", 1.00), ("2022-06-16", 1.75),
+    ("2022-07-28", 2.50), ("2022-09-22", 3.25), ("2022-11-03", 4.00), ("2022-12-15", 4.50), ("2023-02-02", 4.75), ("2023-03-23", 5.00),
+    ("2023-05-04", 5.25), ("2023-07-27", 5.50), ("2024-09-19", 5.00), ("2024-11-08", 4.75), ("2024-12-19", 4.50), ("2025-09-18", 4.25),
+    ("2025-10-30", 4.00), ("2025-12-11", 3.75),
+]
+
+
+def _fed_table():
+    return pd.Series([v for _, v in FED_TABLE], index=pd.to_datetime([d for d, _ in FED_TABLE]), dtype=float)
+
+
+@st.cache_resource(show_spinner=False)
+def _net_breaker():
+    """서버별 '최근 연결 실패' 기록 → 막힌 서버를 화면마다 다시 기다리지 않게 (20분간 건너뜀)"""
+    return {}
+
+
+def _net_down(host):
+    import time
+    return _net_breaker().get(host, 0) > time.time()
+
+
+def _net_fail(host, minutes=20):
+    import time
+    _net_breaker()[host] = time.time() + minutes * 60
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _fred_raw(sid, start):
+    """성공했을 때만 캐시 (실패는 예외 → 캐시 안 됨 → 다음 화면에서 다시 시도)"""
+    from io import StringIO
+    if _net_down("fred"):
+        raise ConnectionError("FRED 최근 연결 실패 → 잠시 건너뜀")
+    last = None
+    for _ in range(2):
+        try:
+            r = requests.get(FRED_URL.format(sid=sid, start=start), timeout=(6, 25), headers=_HTTP_UA)
+            r.raise_for_status()
+            df = pd.read_csv(StringIO(r.text))
+            s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
+            s.index = pd.to_datetime(df.iloc[:, 0], errors="coerce")
+            s = s[s.index.notna()].dropna().sort_index()
+            if len(s):
+                return s
+            last = ValueError("빈 자료")
+        except Exception as e:
+            last = e
+    if not isinstance(last, ValueError):
+        _net_fail("fred")
+    raise last
+
+
+def fred_series(sid, start="1990-01-01"):
+    """FRED 시계열 → 날짜 index Series (실패하면 빈 Series)"""
+    try:
+        return _fred_raw(sid, start)
+    except Exception:
+        return pd.Series(dtype=float)
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _nyfed_raw(start="1994-01-01"):
+    """뉴욕 연은 공식 API (키 불필요): 실효 연방기금금리 + 목표 범위(하단·상단). 실패는 캐시 안 함"""
+    if _net_down("nyfed"):
+        raise ConnectionError("뉴욕 연은 최근 연결 실패 → 잠시 건너뜀")
+    end = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
+    rows = []
+    a = pd.Timestamp(start)
+    while a <= end:
+        b = min(a + pd.DateOffset(years=8) - pd.Timedelta(days=1), end)
+        try:
+            r = requests.get(NYFED_URL.format(a=f"{a:%Y-%m-%d}", b=f"{b:%Y-%m-%d}"), timeout=(6, 30), headers=_HTTP_UA)
+            r.raise_for_status()
+        except Exception:
+            _net_fail("nyfed")
+            raise
+        rows += r.json().get("refRates", [])
+        a = b + pd.Timedelta(days=1)
+    df = pd.DataFrame(rows)
+    if df.empty or "effectiveDate" not in df:
+        raise ValueError("뉴욕 연은 자료 없음")
+    df.index = pd.to_datetime(df["effectiveDate"], errors="coerce")
+    df = df[df.index.notna()].sort_index()
+    out = pd.DataFrame(index=df.index)
+    for c, n in (("targetRateTo", "up"), ("targetRateFrom", "lo"), ("percentRate", "effr")):
+        out[n] = pd.to_numeric(df[c], errors="coerce") if c in df else float("nan")
+    out = out[~out.index.duplicated(keep="last")]
+    if not out["up"].notna().any():
+        raise ValueError("목표 금리 열 없음")
+    return out
+
+
+def _fed_target():
+    """연준 기준금리 상단 → (Series, 하단, 출처). FRED → 뉴욕 연은 API → 내장 표 순으로 시도"""
+    old, new = fred_series("DFEDTAR"), fred_series("DFEDTARU")
+    if len(new):
+        s = pd.concat([old[old.index < new.index[0]], new]).sort_index()
+        if not len(old):
+            t = _fed_table()
+            s = pd.concat([t[t.index < new.index[0]], new]).sort_index()
+        low = fred_series("DFEDTARL")
+        return s, (float(low.iloc[-1]) if len(low) else None), "FRED (세인트루이스 연은)"
+    try:
+        ny = _nyfed_raw()
+        up = ny["up"].dropna()
+        t = _fed_table()
+        s = pd.concat([t[t.index < up.index[0]], up]).sort_index()
+        lo = ny["lo"].dropna()
+        return s, (float(lo.iloc[-1]) if len(lo) else None), "뉴욕 연은 공식 API (FRED 대신)"
+    except Exception:
+        pass
+    t = _fed_table()
+    return t, max(0.0, float(t.iloc[-1]) - 0.25), "내장 표 (FRED·뉴욕 연은 모두 연결 실패 · 2025-12 조정까지만 반영)"
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner=False)
+def _yf_yield(sym):
+    """FRED 국채 금리 대체: 야후 ^TNX(10년물) · 2YY=F(2년물 금리 선물)"""
+    h = yf.Ticker(sym).history(period="max", auto_adjust=False)["Close"].dropna()
+    if getattr(h.index, "tz", None) is not None:
+        h.index = h.index.tz_localize(None)
+    if not len(h):
+        raise ValueError("빈 자료")
+    return h[h.index >= "2000-01-01"]
+
+
+def treasury_series(sid):
+    s = fred_series(sid, "2000-01-01")
+    if len(s):
+        return s
+    try:
+        return _yf_yield({"DGS10": "^TNX", "DGS2": "2YY=F"}[sid])
+    except Exception:
+        return pd.Series(dtype=float)
+
+
+def rate_cycles(s, gap_days=400):
+    """금리 조정(0.05%p 이상 변화)을 같은 방향끼리 묶어 사이클로. 같은 방향이라도 400일 넘게 쉬면 새 사이클"""
+    d = s.diff()
+    mv = d[d.abs() >= 0.05]
+    out, cur = [], None
+    for dt, dv in mv.items():
+        dr = 1 if dv > 0 else -1
+        if cur and cur["dir"] == dr and (dt - cur["end"]).days <= gap_days:
+            cur.update(end=dt, n=cur["n"] + 1, total=cur["total"] + dv, to=float(s.loc[dt]))
+        else:
+            if cur:
+                out.append(cur)
+            cur = dict(dir=dr, start=dt, end=dt, n=1, total=float(dv), frm=float(s.loc[dt] - dv), to=float(s.loc[dt]))
+    if cur:
+        out.append(cur)
+    return out
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def rate_state():
+    """지금 미국 금리 국면: 인상기 / 인하기 / 동결기 + 시장 기대(2년물) + 과거 사이클"""
+    s, low, src = _fed_target()
+    today = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
+    if len(s) >= 10:
+        cyc = rate_cycles(s)
+        last = cyc[-1]
+        days = (today - last["end"]).days
+        up = s.iloc[-1]
+        mid = (up + low) / 2 if low is not None else up - 0.125
+        if days <= 200:
+            phase = "인하기" if last["dir"] < 0 else "인상기"
+            detail = (f"{last['start']:%Y-%m}부터 {last['n']}번 {'내림' if last['dir'] < 0 else '올림'} (누적 {last['total']:+.2f}%p) · "
+                      f"마지막 조정 {last['end']:%Y-%m-%d} ({days}일 전)")
+        else:
+            phase = "동결기"
+            detail = f"마지막 조정은 {last['end']:%Y-%m-%d} {'인하' if last['dir'] < 0 else '인상'} · {days // 30}개월째 그대로"
+        two = treasury_series("DGS2")
+        ten = treasury_series("DGS10")
+        exp, gap = None, None
+        if len(two):
+            gap = float(two.iloc[-1]) - mid
+            exp = ("시장은 앞으로 금리 인하를 예상" if gap <= -0.30 else "시장은 앞으로 금리 인상을 예상" if gap >= 0.30
+                   else "시장은 당분간 동결을 예상")
+        return dict(ok=True, src=src, phase=phase, detail=detail, last_dir=last["dir"], days=days, upper=float(up), lower=low,
+                    mid=mid, series=s, cycles=cyc, two=two, ten=ten, exp=exp, gap=gap, asof=s.index[-1])
+    # 대체: 야후 3개월 국채(^IRX)의 6개월 변화로 추정
+    try:
+        irx = yf.Ticker("^IRX").history(period="2y")["Close"].dropna()
+        if getattr(irx.index, "tz", None) is not None:
+            irx.index = irx.index.tz_localize(None)
+        ch = float(irx.iloc[-1] - irx[irx.index <= irx.index[-1] - pd.Timedelta(days=182)].iloc[-1])
+        phase = "인하기" if ch <= -0.25 else "인상기" if ch >= 0.25 else "동결기"
+        return dict(ok=True, src="추정 (FRED 조회 실패 → 3개월 국채 금리 6개월 변화)", phase=phase,
+                    detail=f"3개월 국채 {float(irx.iloc[-1]):.2f}% · 6개월 전 대비 {ch:+.2f}%p", last_dir=(-1 if ch < 0 else 1),
+                    days=None, upper=None, lower=None, mid=float(irx.iloc[-1]), series=irx, cycles=[], two=pd.Series(dtype=float),
+                    ten=pd.Series(dtype=float), exp=None, gap=None, asof=irx.index[-1])
+    except Exception:
+        return dict(ok=False)
+
+
+PHASE_ICON = {"인하기": "🟢", "인상기": "🔴", "동결기": "⏸️"}
+
+RATE_ASSETS = [
+    ("SPY", "미국 대형주 (S&P 500)", "주식"), ("QQQ", "나스닥 100 (성장·기술주)", "주식"), ("IWM", "미국 소형주", "주식"),
+    ("XLF", "금융주", "주식"), ("XLE", "에너지주", "주식"), ("XLU", "유틸리티 (배당 방어주)", "주식"), ("VNQ", "리츠 (부동산)", "주식"),
+    ("^KS11", "코스피", "주식"),
+    ("TLT", "미국 장기채 (20년+)", "채권"), ("IEF", "미국 중기채 (7~10년)", "채권"), ("SHY", "미국 단기채 (1~3년)", "채권"),
+    ("GLD", "금", "실물"), ("DBC", "원자재 (에너지·금속·농산물)", "실물"), ("UUP", "달러", "통화"), ("BTC-USD", "비트코인", "코인"),
+]
+RATE_WHY = {   # 흔히 설명되는 이유 (교과서적 경향 — 매번 맞는 건 아님)
+    "SPY": ("돈 빌리는 비용이 줄어 기업 이익·주가에 우호적. 단, 경기침체 때문에 내리는 인하는 예외", "이익이 좋아서 올리는 초반엔 버티지만 오래 가면 부담"),
+    "QQQ": ("먼 미래 이익의 현재 가치가 커져 성장주에 가장 유리", "할인율이 올라 성장주 밸류에이션이 가장 크게 눌림"),
+    "IWM": ("빚이 많은 소형주가 이자 부담 감소 효과를 크게 봄", "변동금리 부채 부담이 커짐"),
+    "XLF": ("예대마진이 줄어 은행 이익엔 다소 불리 (경기 회복 기대는 유리)", "대출 금리가 먼저 올라 은행 예대마진이 커짐"),
+    "XLE": ("경기와 유가에 더 좌우됨", "인상은 보통 경기·물가가 뜨거울 때 → 에너지 가격 강세와 겹치기 쉬움"),
+    "XLU": ("배당이 예금보다 매력적이 됨 (채권 대체재)", "예금·채권 금리가 배당 매력을 깎음"),
+    "VNQ": ("대출 금리·할인율이 내려 부동산 가치에 우호적", "조달 비용 상승으로 가장 직접적으로 타격"),
+    "^KS11": ("달러 약세·외국인 자금 유입이 우호적인 경우가 많음", "달러 강세·외국인 자금 유출 압력"),
+    "TLT": ("금리가 내리면 남은 만기가 긴 채권일수록 가격이 크게 오름", "금리가 오르면 가격이 크게 떨어짐 (2022년 −30%대)"),
+    "IEF": ("장기채보다 덜 오르지만 안정적으로 수혜", "장기채보다 덜 떨어짐"),
+    "SHY": ("만기가 짧아 가격 변화 작음 (현금 대용)", "만기가 짧아 금리 오른 만큼 빨리 높은 이자로 갈아탐 — 인상기의 피난처"),
+    "GLD": ("이자 안 주는 금의 상대 매력↑, 달러 약세와 겹치면 강세", "실질금리가 오르면 금의 기회비용↑"),
+    "DBC": ("경기 회복 기대 시 수요 증가", "인상기는 물가가 높은 시기와 겹쳐 원자재 강세인 경우가 많음"),
+    "UUP": ("미국 금리 매력이 줄어 달러 약세 경향", "미국 금리 매력이 커져 달러 강세 경향"),
+    "BTC-USD": ("시중 유동성이 늘면 위험자산 선호로 강세 경향", "유동성 축소기에 크게 약세 (2022년)"),
+}
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def rate_asset_prices():
+    """자산별 일별 가격 (배당 재투자 반영한 수정주가, 최대 기간)"""
+    out = {}
+    tick = [a[0] for a in RATE_ASSETS]
+    try:
+        big = yf.download(tick, period="max", interval="1d", auto_adjust=True, group_by="ticker", progress=False, threads=True, timeout=60)
+    except Exception:
+        return out
+    for t in tick:
+        try:
+            c = (big[t]["Close"] if isinstance(big.columns, pd.MultiIndex) else big["Close"]).dropna()
+            if getattr(c.index, "tz", None) is not None:
+                c.index = c.index.tz_localize(None)
+            if len(c) > 250:
+                out[t] = c
+        except Exception:
+            pass
+    return out
+
+
+def rate_asset_table(cycles, px, months=12):
+    """사이클마다 '첫 조정일 → N개월 뒤' 자산 수익률. 자료가 있는 사이클만 (자산마다 상장 시기가 달라 표본 수가 다름)"""
+    rows = []
+    for c in cycles:
+        st_ = c["start"]
+        en = st_ + pd.DateOffset(months=months)
+        row = {"방향": "인하" if c["dir"] < 0 else "인상", "시작": f"{st_:%Y-%m}", "조정": f"{c['n']}번 · {c['total']:+.2f}%p",
+               "_start": st_, "_dir": c["dir"], "_done": en <= pd.Timestamp.now()}
+        for t, *_ in RATE_ASSETS:
+            p = px.get(t)
+            if p is None or p.index[0] > st_ + pd.Timedelta(days=7):
+                row[t] = np.nan
+                continue
+            a = p[p.index >= st_]
+            b = p[p.index <= en]
+            if not len(a) or not len(b) or b.index[-1] <= a.index[0]:
+                row[t] = np.nan
+                continue
+            row[t] = (float(b.iloc[-1]) / float(a.iloc[0]) - 1) * 100
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _home_nav(label, target, key, col):
+    col.button(label, key=key, use_container_width=True, on_click=lambda: st.session_state.update(nav=target))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def home_indices():
+    """국내·미국 대표 지수: 전일 종가 · 전일 대비 · 52주 고점 대비 · 200일선 위/아래"""
+    tick = [("^KS11", "코스피", "Asia/Seoul"), ("^KQ11", "코스닥", "Asia/Seoul"), ("^GSPC", "S&P 500", "America/New_York"),
+            ("^IXIC", "나스닥", "America/New_York")]
+    rows = []
+    try:
+        big = yf.download([t for t, *_ in tick], period="2y", interval="1d", auto_adjust=False, group_by="ticker", progress=False, timeout=30)
+    except Exception:
+        return rows
+    for t, n, tz in tick:
+        try:
+            c = big[t]["Close"].dropna()
+            if getattr(c.index, "tz", None) is not None:
+                c.index = c.index.tz_localize(None)
+            today = pd.Timestamp.now(tz=tz).normalize().tz_localize(None)
+            c = c[c.index.normalize() < today]            # 전일 종가 기준
+            y1 = c[c.index > c.index[-1] - pd.DateOffset(years=1)]
+            ma = c.rolling(200).mean().iloc[-1]
+            rows.append(dict(name=n, last=float(c.iloc[-1]), chg=(float(c.iloc[-1]) / float(c.iloc[-2]) - 1) * 100,
+                             dd=(float(c.iloc[-1]) / float(y1.max()) - 1) * 100, above=bool(c.iloc[-1] > ma) if np.isfinite(ma) else None,
+                             asof=c.index[-1]))
+        except Exception:
+            pass
+    return rows
+
+
+PF_DEFAULT = "BTC-USD,VST,SPCX"      # 내 보유 종목 기본값 (홈 화면에서 바꾸면 주소창 ?pf= 에 저장)
+PF_NAMES = {"BTC-USD": "비트코인", "VST": "비스트라", "SPCX": "스페이스X"}
+
+
+def _pf_get():
+    v = str(st.query_params.get("pf", PF_DEFAULT) or "")
+    return [x.strip().upper() for x in v.split(",") if x.strip()]
+
+
+def _pf_name(t, fallback=None):
+    if t in PF_NAMES:
+        return PF_NAMES[t]
+    for g in SCREEN_UNIVERSE.values():
+        for items in g.values():
+            for tk, n in items:
+                if tk == t or tk.replace("/USDT", "-USD") == t:
+                    return n
+    return fallback or t
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def home_brief(t, ver=""):
+    """보유 종목 하나의 브리핑: 가격·고점 대비 · 추세(200일선·국면·주봉) · 스윙 규칙 판정 · 차트 바닥 분석 · 가격 지표 등급(주식)"""
+    LT = _lt_mod()
+    crypto = t.endswith(("-USD", "-KRW"))
+    b = dict(t=t, crypto=crypto, name=_pf_name(t), err=None)
+    try:
+        raw = _lt_fetch_px(t, ver)
+        pk = LT.peak_info(raw)
+        if pk:
+            d = LT._drop_today(raw["ohlcv"], t)
+            b.update(last=pk["last"], asof=pk["asof"], chg=(float(d["Close"].iloc[-1]) / float(d["Close"].iloc[-2]) - 1) * 100,
+                     hi52=pk["hi52"], dd52=pk["dd52"], hi52_date=pk["hi52_date"], days=len(d))
+        ba = LT.bottom_analysis(raw, crypto=crypto)
+        if ba.get("ok"):
+            b.update(bottom=ba["overall"], bottom_buy=ba["buy"],
+                     bottom_tf=" · ".join(f"{ba['tf'][k]['name']} {ba['tf'][k]['stage'] if ba['tf'][k].get('ok') else '자료 부족'}" for k in ("M", "W", "D")))
+    except Exception as e:
+        b["err"] = f"가격 {type(e).__name__}"
+    try:                                           # 스윙 엔진(오늘의 매수·종목 상세와 같은 판정)
+        df, err = load_yf_cached(t, "1일")
+        if df is not None and len(df) > 30:
+            r = screen_row(df, "코인" if crypto else "미국", "-", t, b["name"])
+            b.update(verdict=r.get("결론"), stage=r.get("단계"), phase=r.get("국면"), ma200=r.get("이백일선"),
+                     wk=r.get("주봉"), r1m=r.get("수익률1M"), r3m=r.get("수익률3M"), note=r.get("비고"))
+    except Exception as e:
+        b["err"] = (b["err"] + " · " if b["err"] else "") + f"추세 {type(e).__name__}"
+    if not crypto:                                 # 가격 지표 등급 (PER·PBR 등) — 코인은 없음
+        try:
+            r = LT.evaluate(_lt_fetch(t, ver))
+            b.update(val=r["verdict"], val_text=r["verdict_text"], val_score=r["score"], cur=r["currency"],
+                     next_check=r["next_check"], next_src=r["next_src"])
+            if r.get("name") and b["name"] == t:
+                b["name"] = r["name"]
+        except Exception:
+            pass
+    return b
+
+
+def _brief_line(b):
+    """한 줄 요약 (앱의 판정들을 쉬운 말로 이어 붙임)"""
+    parts = []
+    m = str(b.get("ma200") or "")
+    if m.startswith("위"):
+        parts.append("200일선 위 상승 추세" + (" (선도 오르는 중)" if "↗" in m else " (선은 꺾이는 중)"))
+    elif m.startswith("아래"):
+        parts.append("200일선 아래 하락 추세" + (" (선도 내리는 중)" if "↘" in m else " (선은 돌아서는 중)"))
+    elif b.get("days", 999) < 200:
+        parts.append("상장 기간이 짧아 200일선 없음")
+    if b.get("dd52") is not None:
+        dd = b["dd52"]
+        parts.append("52주 고점 근처" if dd > -5 else f"고점 대비 {dd:.0f}% 눌림" if dd > -20 else f"고점 대비 {dd:.0f}% 큰 하락")
+    bt = str(b.get("bottom") or "")
+    if bt.startswith("✅"):
+        parts.append("차트 바닥 확인 — 추가 매수 검토 구간")
+    elif bt.startswith("⏳"):
+        parts.append("바닥 다지는 중")
+    elif bt.startswith("🔻"):
+        parts.append("아직 하락 중 — 추가 매수 보류")
+    elif bt.startswith("↗️"):
+        parts.append("바닥에서 크게 반등 — 추격 매수 주의")
+    if b.get("val"):
+        parts.append(f"가격 지표 {b['val']} {b['val_text'].split(' — ')[0]}")
+    return " · ".join(parts) or "판정 자료 부족"
+
+
+def _pf_go_detail(t, crypto):
+    """브리핑 → 🌱 장기 투자 탭에서 그 종목 열기 (오늘의 매수의 _go_detail과 이름이 겹치지 않게)"""
+    def f():
+        if crypto:
+            st.session_state.update(nav="🌱 장기 투자 (위성)", lt_mode="📋 목록에서 선택", lt_mkt="🪙 코인",
+                                    lt_coin=t.split("-")[0] + "/USDT")
+        else:
+            st.session_state.update(nav="🌱 장기 투자 (위성)", lt_mode="⌨️ 직접 입력 (목록에 없는 종목)", lt_tk=t)
+    return f
+
+
+def render_portfolio_brief():
+    st.markdown("#### 📌 내 보유 종목 브리핑")
+    pf = _pf_get()
+    with st.expander("✏️ 보유 종목 바꾸기", expanded=False):
+        txt = st.text_input("티커를 쉼표로 (코인은 BTC-USD처럼 '-USD')", value=",".join(pf), key="pf_edit")
+        if st.button("저장", key="pf_save"):
+            v = ",".join(dict.fromkeys(x.strip().upper() for x in str(txt).split(",") if x.strip()))
+            st.query_params["pf"] = v
+            pf = [x for x in v.split(",") if x]
+        st.caption("주소창(?pf=)에 저장돼요 — 이 주소를 북마크하면 다음에도 그대로 나와요.")
+    if not pf:
+        st.info("보유 종목이 없어요. 위 '보유 종목 바꾸기'에서 추가하세요.")
+        return
+    LT = _lt_mod()
+    ver = LT.VERSION if LT else ""
+    with st.spinner(f"보유 {len(pf)}종목 브리핑 만드는 중... (처음 한 번은 조금 걸려요, 이후 1시간 저장)"):
+        briefs = [home_brief(t, ver) for t in pf]
+    for b in briefs:
+        cur = b.get("cur") or ("USD" if (b["crypto"] or not b["t"].endswith((".KS", ".KQ"))) else "KRW")
+        icon = "🪙" if b["crypto"] else "🏢"
+        try:
+            box = st.container(border=True)
+        except TypeError:                        # 아주 옛 Streamlit
+            box = st.container()
+        with box:
+            h1, h2 = st.columns([3, 2])
+            h1.markdown(f"### {icon} {b['name']} `{b['t']}`")
+            if b.get("last") is not None:
+                h2.metric(f"전일 종가 ({pd.Timestamp(b['asof']):%m-%d})", LT.fmt_px(b["last"], cur), f"{b['chg']:+.2f}%")
+            st.markdown(f"**👉 {_brief_line(b)}**")
+            c1, c2, c3, c4 = st.columns(4)
+            c1.markdown("**📈 추세**  \n" + "  \n".join(x for x in (
+                f"200일선: {b.get('ma200') or '-'}", f"국면: {b.get('phase') or '-'}", f"주봉: {b.get('wk') or '-'}",
+                (f"1개월 {b['r1m'] * 100:+.1f}% · 3개월 {b['r3m'] * 100:+.1f}%" if b.get("r1m") is not None and b.get("r3m") is not None
+                 else (f"1개월 {b['r1m'] * 100:+.1f}%" if b.get("r1m") is not None else ""))) if x))
+            c2.markdown("**📍 고점**  \n" + (f"52주 고점 {LT.fmt_px(b['hi52'], cur)}  \n({pd.Timestamp(b['hi52_date']):%Y-%m-%d})  \n"
+                                            f"**고점 대비 {b['dd52']:+.1f}%**" if b.get("hi52") else "-"))
+            c3.markdown("**📉 차트 바닥 분석**  \n" + (f"{b.get('bottom') or '-'}  \n{b.get('bottom_tf') or ''}"))
+            if b["crypto"]:
+                c4.markdown("**🎯 스윙 규칙 판정**  \n" + f"{b.get('verdict') or '-'}  \n단계: {b.get('stage') or '-'}")
+            else:
+                c4.markdown("**🏷️ 가격 지표 · 스윙 판정**  \n"
+                            + (f"{b['val']} {b['val_text']}" + (f" ({math.floor(b['val_score'])}점)" if b.get('val_score') == b.get('val_score') and b.get('val_score') is not None and b['val'] != '⚪' else "")
+                               if b.get("val") else "가격 지표 없음")
+                            + f"  \n스윙: {b.get('verdict') or '-'}"
+                            + (f"  \n📅 다음 실적 {pd.Timestamp(b['next_check']):%Y-%m-%d}" if b.get("next_check") is not None else ""))
+            notes = [x for x in (b.get("note"), (f"⚠️ 일부 자료 조회 실패 ({b['err']})" if b.get("err") else "")) if x]
+            if notes:
+                st.caption(" · ".join(notes))
+            st.button("🔍 차트·분할 매수 구간 자세히 보기 →", key=f"pf_go_{b['t']}", on_click=_pf_go_detail(b["t"], b["crypto"]))
+    st.caption("판정은 앱의 기존 기준 그대로예요 (추세·국면 = 종목 상세/오늘의 매수 엔진 · 바닥 = 장기 투자 탭 차트 바닥 분석 · "
+               "가격 지표 = PER·PBR 등 5개) · 전일 종가 기준 · 매수·매도 신호로 검증된 것은 아니에요.")
+
+
+def render_home():
+    now = pd.Timestamp.now(tz="Asia/Seoul")
+    st.title("🏠 홈")
+    st.caption(f"{now:%Y-%m-%d (%a) %H:%M} 기준 · 지수와 차트는 **전일 종가** 기준 · 자세한 내용은 아래 버튼이나 왼쪽 메뉴로 이동하세요")
+
+    # ⓪ 내 보유 종목 브리핑 (매일 가장 먼저 볼 것)
+    try:
+        render_portfolio_brief()
+    except Exception as e:
+        st.error(f"보유 종목 브리핑을 만들지 못했어요 ({type(e).__name__}: {e}).")
+    st.divider()
+
+    # ① 시장 한눈에
+    st.markdown("#### 📊 시장 한눈에")
+    with st.spinner("지수 불러오는 중..."):
+        idx = home_indices()
+    if idx:
+        cols = st.columns(len(idx))
+        for col, r in zip(cols, idx):
+            col.metric(f"{r['name']} ({r['asof']:%m-%d})", f"{r['last']:,.2f}", f"{r['chg']:+.2f}%")
+            col.caption(f"52주 고점 대비 {r['dd']:+.1f}% · 200일선 {'위 ✅' if r['above'] else '아래 ⚠️' if r['above'] is not None else '-'}")
+    else:
+        st.caption("지수를 불러오지 못했어요.")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("USD/KRW 환율", f"₩{KRW_RATE:,.0f}")
+    v = get_vix()[0]
+    if isinstance(v, (int, float)):
+        lab = next((lb for hi, lb, _ in VIX_BANDS if v < hi), "")
+        c2.metric("VIX 공포 지수", f"{v:.1f}", lab, delta_color="off")
+    else:
+        c2.metric("VIX 공포 지수", "N/A")
+    t10 = get_us10y()[0]
+    c3.metric("미국 10년물 금리", f"{t10:.2f}%" if isinstance(t10, (int, float)) else "N/A")
+    fg = get_crypto_fng()
+    c4.metric("🪙 코인 공포·탐욕", f"{fg[0]}" if fg else "N/A", _fng_label(fg[0]) if fg else None, delta_color="off")
+
+    # ② 금리 국면
+    st.markdown("#### 💵 미국 금리 국면")
+    with st.spinner("기준금리 불러오는 중..."):
+        rs = rate_state()
+    if rs.get("ok"):
+        box = {"인하기": st.success, "인상기": st.error, "동결기": st.info}[rs["phase"]]
+        box(f"**{PHASE_ICON[rs['phase']]} 지금은 {rs['phase']}**"
+            + (f" · 기준금리 {rs['lower']:.2f}~{rs['upper']:.2f}%" if rs.get("lower") is not None else "")
+            + f"  \n{rs['detail']}" + (f"  \n{rs['exp']} (2년물 국채 − 기준금리 {rs['gap']:+.2f}%p)" if rs.get("exp") else ""))
+    else:
+        st.caption("금리 자료를 불러오지 못했어요.")
+
+    # ③ 내 매매
+    st.markdown("#### 🟢 스윙 매매")
+    hold = [x for x in str(st.query_params.get("hold", "")).split(",") if x]
+    frames = [pd.DataFrame(st.session_state[f"easy_rows_{mk}"]) for mk in SCREEN_UNIVERSE if st.session_state.get(f"easy_rows_{mk}")]
+    m1, m2, m3 = st.columns(3)
+    m1.metric("스윙 보유 종목", f"{len(hold)}개", ", ".join(hold[:3]) if hold else "없음", delta_color="off")
+    if frames:
+        allr = pd.concat(frames, ignore_index=True)
+        n_buy = int(((allr.get("_kind", pd.Series(dtype=str)).astype(str) == "BUY")
+                     & (pd.to_numeric(allr.get("_tranche", pd.Series(dtype=float)), errors="coerce") == 1)).sum()) if "_kind" in allr else 0
+        m2.metric("오늘 1차 매수 신호", f"{n_buy}개", f"훑은 시각 {st.session_state.get('easy_scan_time', '-')}", delta_color="off")
+    else:
+        m2.metric("오늘 1차 매수 신호", "아직 안 훑음", "🟢 오늘의 매수에서 '전체 시장 훑기'", delta_color="off")
+    m3.metric("남은 자리", f"{max(0, 3 - len(hold))}개", "최대 3종목", delta_color="off")
+
+    # ④ 바닥 흔적 상위 (오늘 이미 찾아 본 경우만 — 무거운 조회라 홈에서 새로 돌리지 않음)
+    if st.session_state.get("today_bottom_on"):
+        try:
+            LT = _lt_mod()
+            rows, _ = _lt_bottom_rank(_lt_universe(), LT.VERSION)
+            cand = sorted([r for r in rows if not r["_skip"]], key=lambda r: (-r["✅ 개수"], -r["_lvl"]))[:3]
+            if cand:
+                st.markdown("#### 📉 바닥 흔적이 좋은 종목 TOP 3")
+                st.dataframe(pd.DataFrame([{"종목": r["종목"], "✅": r["✅ 개수"], "바닥 판정": r["바닥 판정"],
+                                            "고점 대비": r.get("고점 대비", "-")} for r in cand]), hide_index=True, use_container_width=True)
+        except Exception:
+            pass
+
+    # ⑤ 바로 가기
+    st.markdown("#### 🧭 바로 가기")
+    b = st.columns(3)
+    _home_nav("🟢 스윙 매매", "🟢 스윙 매매", "home_go_today", b[0])
+    _home_nav("🌱 장기 투자", "🌱 장기 투자 (위성)", "home_go_lt", b[1])
+    _home_nav("🌍 시장·금리", "🌍 시장·금리", "home_go_macro", b[2])
+
+
+def render_rate():
+    _title("💵 미국 금리 국면")
+    st.caption("미국 기준금리(연준)가 지금 **오르는 중(인상기) · 내리는 중(인하기) · 멈춘 상태(동결기)** 인지 보여 줘요. "
+               "판정: 마지막 조정 후 200일 안이면 그 방향의 사이클 진행 중, 넘으면 동결기 · 같은 방향 조정이 400일 안에 이어지면 한 사이클로 봐요.")
+    with st.spinner("기준금리·국채 금리 불러오는 중 (FRED → 뉴욕 연은 순서로 시도)..."):
+        rs = rate_state()
+    if not rs.get("ok"):
+        st.error("금리 자료를 불러오지 못했어요. 잠시 뒤 다시 시도하세요.")
+        return
+    box = {"인하기": st.success, "인상기": st.error, "동결기": st.info}[rs["phase"]]
+    box(f"### {PHASE_ICON[rs['phase']]} 지금은 {rs['phase']}\n{rs['detail']}")
+    c1, c2, c3 = st.columns(3)
+    if rs.get("lower") is not None:
+        c1.metric("기준금리 (범위)", f"{rs['lower']:.2f} ~ {rs['upper']:.2f}%")
+    else:
+        c1.metric("3개월 국채 금리", f"{rs['mid']:.2f}%")
+    if len(rs["two"]):
+        c2.metric("2년물 국채", f"{float(rs['two'].iloc[-1]):.2f}%", f"기준금리 대비 {rs['gap']:+.2f}%p", delta_color="off")
+    if len(rs["ten"]) and len(rs["two"]):
+        sp = float(rs["ten"].iloc[-1]) - float(rs["two"].iloc[-1])
+        c3.metric("10년물 − 2년물", f"{sp:+.2f}%p", "장단기 역전 (경기 둔화 신호로 자주 해석)" if sp < 0 else "정상 (장기 금리가 더 높음)",
+                  delta_color="off")
+    if rs.get("exp"):
+        st.markdown(f"**📡 시장 기대:** {rs['exp']} — 2년물 국채 금리는 앞으로 2년간 기준금리 예상치를 반영해서, "
+                    "기준금리보다 0.3%p 넘게 낮으면 '인하 예상', 높으면 '인상 예상'으로 봐요.")
+    st.caption(f"출처: {rs['src']} · 기준일 {pd.Timestamp(rs['asof']):%Y-%m-%d}")
+    if str(rs.get("src", "")).startswith("내장"):
+        st.warning("⚠️ 지금 FRED·뉴욕 연은 서버에 연결되지 않아 앱에 내장된 표(2025-12 조정까지)로 계산했어요. "
+                   "그 뒤 연준이 금리를 바꿨다면 국면 판정이 틀릴 수 있어요 — 잠시 뒤 새로고침하면 다시 연결을 시도해요.")
+
+    s = rs["series"]
+    s2 = s[s.index >= "2000-01-01"]
+    fig = go.Figure()
+    for c in rs["cycles"]:
+        if c["end"] < pd.Timestamp("2000-01-01"):
+            continue
+        fig.add_vrect(x0=c["start"], x1=c["end"], fillcolor=("rgba(47,158,68,0.13)" if c["dir"] < 0 else "rgba(224,49,49,0.12)"), line_width=0)
+    fig.add_trace(go.Scatter(x=s2.index, y=s2.values, mode="lines", line=dict(shape="hv", color="#1c7ed6", width=2), name="기준금리 (상단)"))
+    if len(rs["two"]):
+        fig.add_trace(go.Scatter(x=rs["two"].index, y=rs["two"].values, mode="lines", line=dict(color="#f08c00", width=1), name="2년물 국채"))
+    if len(rs["ten"]):
+        fig.add_trace(go.Scatter(x=rs["ten"].index, y=rs["ten"].values, mode="lines", line=dict(color="#868e96", width=1), name="10년물 국채"))
+    fig.update_layout(height=430, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.08), yaxis_title="%")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("빨간 배경 = 인상 사이클 · 초록 배경 = 인하 사이클 (첫 조정 ~ 마지막 조정)")
+
+    if rs["cycles"]:
+        rows = [{"방향": "🔺 인상" if c["dir"] > 0 else "🔻 인하", "시작": f"{c['start']:%Y-%m-%d}", "마지막 조정": f"{c['end']:%Y-%m-%d}",
+                 "횟수": c["n"], "금리": f"{c['frm']:.2f}% → {c['to']:.2f}%", "누적": f"{c['total']:+.2f}%p",
+                 "기간": f"{max(1, round((c['end'] - c['start']).days / 30))}개월"} for c in reversed(rs["cycles"]) if c["end"].year >= 1990]
+        st.markdown("#### 📜 지난 금리 사이클")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    _home_nav("🧺 이 국면에 유리했던 자산 보기 →", "🧺 금리별 유리한 자산", "rate_go_assets", st)
+
+
+def render_rate_assets():
+    _title("🧺 금리 국면별 유리한 자산")
+    st.caption("과거 미국 금리 **인상·인하가 시작된 뒤 12개월** 동안 자산별로 실제 얼마나 올랐는지 보여 줘요 (배당 포함 수정주가 기준). "
+               "아래에 교과서적인 이유도 함께 적었어요.")
+    with st.spinner("금리 사이클과 자산 가격 불러오는 중... (처음 한 번은 1분 정도)"):
+        rs = rate_state()
+        px = rate_asset_prices()
+    if not rs.get("ok") or not rs.get("cycles"):
+        st.error("금리 사이클 자료를 불러오지 못했어요. 잠시 뒤 다시 시도하세요.")
+        return
+    if not px:
+        st.error("자산 가격을 불러오지 못했어요.")
+        return
+    if str(rs.get("src", "")).startswith("내장"):
+        st.caption("ℹ️ FRED·뉴욕 연은 연결이 안 돼서 앱에 내장된 과거 금리 조정 표로 사이클을 계산했어요 (과거 사이클 결과는 같아요).")
+    months = st.radio("기간", [6, 12, 24], index=1, horizontal=True, format_func=lambda m: f"첫 조정 후 {m}개월", key="ra_months")
+    tab = rate_asset_table([c for c in rs["cycles"] if c["start"].year >= 1994], px, months)
+    if tab.empty:
+        st.info("계산할 사이클이 없어요.")
+        return
+    name = {t: n for t, n, _ in RATE_ASSETS}
+    ph = rs["phase"]
+    st.info(f"**지금은 {PHASE_ICON[ph]} {ph}**"
+            + (" — 아래 '인하기' 표를 먼저 보세요" if ph == "인하기" else " — 아래 '인상기' 표를 먼저 보세요" if ph == "인상기" else
+               f" — 직전 사이클은 {'인하' if (rs.get('last_dir') or 0) < 0 else '인상'}였어요. "
+               f"다음 방향은 시장 기대({rs.get('exp') or '확인 불가'})를 보고 해당 표를 참고하세요"))
+
+    def summary(dr):
+        sub = tab[(tab["_dir"] == dr) & tab["_done"]]
+        rows = []
+        for t, n, kind in RATE_ASSETS:
+            v = sub[t].dropna()
+            if len(v) < 2:
+                continue
+            rows.append({"자산": n, "종류": kind, "평균": v.mean(), "중간값": v.median(), "오른 횟수": f"{int((v > 0).sum())}/{len(v)}",
+                         "가장 나빴던 때": v.min(), "왜 (흔히 하는 설명)": RATE_WHY.get(t, ("", ""))[0 if dr < 0 else 1], "_t": t})
+        d = pd.DataFrame(rows)
+        return d.sort_values("중간값", ascending=False) if len(d) else d
+
+    for dr, title in ((-1, "🟢 인하기"), (1, "🔴 인상기")):
+        d = summary(dr)
+        n_cyc = int(((tab["_dir"] == dr) & tab["_done"]).sum())
+        st.markdown(f"#### {title} — 첫 조정 후 {months}개월 수익률 (지난 사이클 {n_cyc}번)")
+        if d.empty:
+            st.caption("자료가 부족해요.")
+            continue
+        top = d.head(3)["자산"].tolist()
+        st.markdown(f"중간값 기준 상위: **{' · '.join(top)}**")
+        show = d.drop(columns=["_t"]).copy()
+        for c in ("평균", "중간값", "가장 나빴던 때"):
+            show[c] = show[c].map(lambda x: f"{x:+.1f}%")
+        st.dataframe(show, hide_index=True, use_container_width=True)
+
+    with st.expander("🔍 사이클별 자세히 (같은 인하기라도 결과가 크게 달라요)"):
+        det = tab.copy()
+        det["상태"] = np.where(det["_done"], "", f"진행 중 ({months}개월 안 됨)")
+        cols = ["방향", "시작", "조정", "상태"] + [t for t, *_ in RATE_ASSETS]
+        det = det[cols].rename(columns=name)
+        for c in name.values():
+            det[c] = det[c].map(lambda x: "-" if pd.isna(x) else f"{x:+.0f}%")
+        st.dataframe(det.iloc[::-1], hide_index=True, use_container_width=True)
+    st.warning("⚠️ 꼭 알아 둘 점\n"
+               "- **인하 이유가 중요해요.** 경기침체 때문에 급히 내린 인하(2001년, 2007~08년, 2020년)에는 주식이 크게 빠졌고, "
+               "경기 둔화를 막으려는 '보험성' 인하(1995년, 2019년 등)에는 주식이 올랐어요. 위 평균에는 둘이 섞여 있어요.\n"
+               "- **표본이 적어요.** 1994년 이후 인상·인하 사이클은 각각 몇 번뿐이고, 자산마다 상장 시기가 달라 표본 수도 달라요 ('오른 횟수' 참고).\n"
+               "- **시장은 미리 움직여요.** 금리 방향이 뉴스에 나올 때쯤이면 상당 부분 가격에 반영돼 있는 경우가 많아요.\n"
+               "- 과거 경향일 뿐 다음 사이클도 같으리라는 보장은 없어요. 한 자산에 몰지 말고 나눠 담는 참고로 쓰세요.")
+
+
+
+# ==========================================
+# 묶음 탭 요약 (🟢 스윙 매매 · 🌍 시장·금리) — 맨 위에 핵심만, 근거는 아래 하위 탭에서
+# ==========================================
+FNG_KO = {"Extreme Fear": "😱 극단적 공포", "Fear": "😨 공포", "Neutral": "😐 중립", "Greed": "🙂 탐욕", "Extreme Greed": "🤑 극단적 탐욕"}
+
+
+def _swing_top():
+    st.title("🟢 스윙 매매")
+    st.caption("며칠~몇 주 보유하는 단기 매매예요. 위에는 **오늘 할 일**만, 아래 버튼에서 목록과 종목별 근거를 봐요.")
+    hold = [x for x in str(st.query_params.get("hold", "")).split(",") if x]
+    frames = [pd.DataFrame(st.session_state[f"easy_rows_{mk}"]) for mk in SCREEN_UNIVERSE if st.session_state.get(f"easy_rows_{mk}")]
+    c1, c2, c3 = st.columns(3)
+    slots = max(0, 3 - len(hold))
+    c2.metric("보유 / 최대", f"{len(hold)} / 3종목", f"남은 자리 {slots}개", delta_color="off")
+    if not frames:
+        c1.metric("오늘 1차 매수 신호", "아직 안 봄")
+        c3.metric("살 수 있는 종목", "-")
+        st.info("👉 아직 오늘 후보를 안 봤어요. 아래 **📋 오늘의 매수 목록**에서 **🔄 전체 시장 훑기**를 누르세요 (장 마감 뒤에 보는 게 정확해요).")
+        return
+    allr = pd.concat(frames, ignore_index=True).drop_duplicates(subset=["티커"], keep="last")
+    sig = allr[(allr.get("_kind", pd.Series("", index=allr.index)).astype(str) == "BUY")
+               & (pd.to_numeric(allr.get("_tranche", pd.Series(np.nan, index=allr.index)), errors="coerce") == 1)] if len(allr) else allr
+    held_sec = set()
+    for t in hold:
+        m = allr[allr["티커"] == t]
+        if len(m) and "섹터" in m:
+            held_sec.add(str(m["섹터"].iloc[0]))
+    ok = sig[~sig["티커"].isin(hold) & ~sig.get("섹터", pd.Series("", index=sig.index)).astype(str).isin(held_sec)] if len(sig) else sig
+    c1.metric("오늘 1차 매수 신호", f"{len(sig)}개", f"훑은 시각 {st.session_state.get('easy_scan_time', '-')}", delta_color="off")
+    c3.metric("살 수 있는 종목", f"{min(len(ok), slots) if slots else 0}개", "보유·같은 섹터 제외", delta_color="off")
+    if slots == 0:
+        st.info("👉 이미 3종목을 보유 중이라 새로 사지 않아요. 보유 종목의 손절·본전 이동만 챙기세요.")
+    elif len(ok):
+        names = ", ".join(f"{r['종목']}" for _, r in ok.head(5).iterrows())
+        st.success(f"👉 **오늘 살 수 있는 종목: {names}**  \n내일 장 시작 때 시가로 주문(신호 종가 +3%까지만) → 체결되면 바로 손절 주문. "
+                   "손절가·주문 상한은 아래 목록에 있어요.")
+    else:
+        st.info("👉 오늘은 새로 살 종목이 없어요. **기다리는 것도 규칙**이에요.")
+
+
+def _macro_top():
+    st.title("🌍 시장·금리")
+    st.caption("주식시장 분위기와 미국 금리 흐름을 한 번에 봐요. 위에는 **결론만**, 아래 버튼에서 판정 근거와 과거 자료를 봐요. "
+               "모두 참고용이에요.")
+    with st.spinner("시장·금리 자료 불러오는 중... (처음 한 번 1~2분, 이후 몇 시간 저장)"):
+        try:
+            res = {mk: rg_analyze(mk, RG_VERSION) for mk in RG_MARKETS}
+        except Exception:
+            res = {}
+        rs = rate_state()
+    cols = st.columns(len(RG_MARKETS) + 1)
+    states = []
+    for c, mk in zip(cols, RG_MARKETS):
+        r = res.get(mk)
+        if not r:
+            c.metric(mk, "자료 없음")
+            continue
+        b = r["b"]
+        k = b["state"].dropna().iloc[-1]
+        lab = RG_STATE[k][0]
+        states.append(f"{mk.split(' ', 1)[1]} {lab}")
+        c.metric(mk, lab, f"1년 고점 대비 {b['dd52'].iloc[-1] * 100:.0f}%", delta_color="off")
+    if rs.get("ok"):
+        cols[-1].metric("💵 미국 금리", f"{PHASE_ICON[rs['phase']]} {rs['phase']}",
+                        (rs.get("exp") or "").replace("시장은 앞으로 ", "시장 예상: ").replace("시장은 ", "시장 예상: "), delta_color="off")
+    # 한 줄 결론 (쉬운 말)
+    lines = []
+    if states:
+        lines.append("주식시장: " + " · ".join(states))
+    if rs.get("ok"):
+        lines.append(f"금리: {rs['phase']}" + (f" ({rs['exp']})" if rs.get("exp") else ""))
+    # 이 금리 국면에 과거 강했던 자산 TOP 3 (자료가 이미 있으면)
+    try:
+        if rs.get("ok") and rs.get("cycles"):
+            px = rate_asset_prices()
+            dr = -1 if rs["phase"] == "인하기" else 1 if rs["phase"] == "인상기" else (rs.get("last_dir") or -1)
+            tab = rate_asset_table([c for c in rs["cycles"] if c["start"].year >= 1994], px, 12)
+            sub = tab[(tab["_dir"] == dr) & tab["_done"]]
+            name = {t: n for t, n, _ in RATE_ASSETS}
+            med = {t: sub[t].dropna().median() for t, *_ in RATE_ASSETS if t in sub and sub[t].dropna().size >= 2}
+            top = sorted(med.items(), key=lambda x: -x[1])[:3]
+            if top:
+                lines.append(f"과거 {'인하' if dr < 0 else '인상'} 시작 후 1년간 강했던 자산: "
+                             + ", ".join(f"{name[t]} ({v:+.0f}%)" for t, v in top))
+    except Exception:
+        pass
+    if lines:
+        st.info("👉 " + "  \n👉 ".join(lines))
+
+
+def render_group_top(nav):
+    if nav == "🟢 스윙 매매":
+        _swing_top()
+    elif nav == "🌍 시장·금리":
+        _macro_top()
+    st.markdown("**🔎 자세히 보기**")
+
+
+
+if nav in SUBNAV:
+    with GROUP_TOP:
+        try:
+            render_group_top(nav)
+        except Exception as e:
+            st.caption(f"요약을 만들지 못했어요 ({type(e).__name__}: {e}).")
+
 if market_choice == "🪙 암호화폐 (Crypto)":
     st.title("🪙 암호화폐 현물 퀀트 봇")
 
@@ -7224,7 +8061,7 @@ elif market_choice == "🟢 오늘의 매수":
         st.caption(f"후보 종목 바닥 흔적을 만들지 못했어요 ({type(e).__name__}: {e}).")
 
 elif market_choice == "🔰 쉬운 보기 (Beginner)":
-    st.title("🔍 종목 상세")
+    _title("🔍 종목 상세")
     st.caption("**지금 사도 되는지, 얼마에, 몇 주**를 쉬운 말로 보여 드려요. 아래 '전문가 근거'에서 ICT 분석을 볼 수 있어요.")
     ev = None
 
@@ -7296,6 +8133,24 @@ elif market_choice == "🌱 장기 투자 (위성)":
         render_longterm()
     except Exception as e:
         st.error(f"장기 투자 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
+
+elif market_choice == "🏠 홈":
+    try:
+        render_home()
+    except Exception as e:
+        st.error(f"홈 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
+
+elif market_choice == "💵 금리 국면":
+    try:
+        render_rate()
+    except Exception as e:
+        st.error(f"금리 국면 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
+
+elif market_choice == "🧺 금리별 유리한 자산":
+    try:
+        render_rate_assets()
+    except Exception as e:
+        st.error(f"금리별 자산 화면을 만들지 못했어요 ({type(e).__name__}: {e}).")
 
 elif market_choice == "🌊 자금 흐름 (Money Flow)":
     st.title("🌊 글로벌 자금 흐름")
