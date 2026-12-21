@@ -1537,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v2.2.0 (2026-12-20 · 💵 금리 자료 대체 연결(FRED → 뉴욕 연은 → 내장 표) · 분할 매수 구간 계산 삭제 · 📉 바닥 분석 💬 한 줄 요약 · 🏠 홈·보유 종목 브리핑 · 메뉴 5개로 통합 · 🪙 코인 공포·탐욕)"
+APP_VERSION = "v2.3.0 (2026-12-21 · 🌱 가치 점수 v2.7: 최신 실적 점검·업종별 ROE·부채·현금흐름 점검·불일치 지표 상한·등급 문구 개선 · 미완성 주봉·월봉 제외 · 💵 금리 자료 대체 연결 · 📉 바닥 분석 한 줄 요약)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -5470,7 +5470,9 @@ _LT_SRC = r'''"""
 
   지표: PER(최근 4분기) · 선행 PER(내년 예상) · PBR · ROE · 배당수익률
   점수: PER·PBR·배당수익률은 '이 종목의 최근 몇 년 중 어디쯤인가'(자기 과거 대비), ROE는 수준, 선행 PER은 이익 증가 기대
-  등급: 🟢 싼 편 · 🟡 보통 · 🟠 비싼 편 · 🔴 많이 비쌈 (적자 기업은 최대 🟠)
+  등급: 🟢 매력 높음 · 🟡 보통 · 🟠 매력 낮음 · 🔴 매력 매우 낮음 (적자 기업은 최대 🟠)
+  상한(v2.7): 최신 분기 실적 미반영 → 최대 🟡 · 부채비율 과다 → 최대 🟡 · 영업현금흐름 마이너스 → 최대 🟠
+             야후 값과 재무제표 계산이 크게 다른 지표 → 그 지표 점수 최대 50점
   정확도: 야후 값과 재무제표로 직접 계산한 값을 대조해 크게 다르면 '확인 필요' 표시
 
   ※ 판단 보조용. 기준값·가중치는 임의 설정이며 백테스트로 검증된 신호가 아님 → longterm_config.json으로 조정
@@ -5483,14 +5485,14 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-VERSION = "v2.6 (2026-11-25) · 전일 종가 기준 · 코인 바닥 분석 · 고점 대비"
+VERSION = "v2.7 (2026-12-21) · 최신 실적 점검 · 업종별 ROE · 부채·현금흐름 점검 · 불일치 지표 상한"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(HERE, "longterm_config.json")
 WATCH_FILE = os.path.join(HERE, "watchlist.csv")
 TICKER_FILE = os.path.join(HERE, "watchlist_tickers.txt")
 
 VERDICT_ORDER = {"🟢": 0, "🟡": 1, "🟠": 2, "🔴": 3, "⚪": 4}
-VERDICT_TEXT = {"🟢": "싼 편 — 분할 매수 검토", "🟡": "보통 — 관찰", "🟠": "비싼 편 — 대기", "🔴": "많이 비쌈 — 회피",
+VERDICT_TEXT = {"🟢": "매력 높음 — 분할 매수 검토", "🟡": "보통 — 관찰", "🟠": "매력 낮음 — 대기", "🔴": "매력 매우 낮음 — 회피",
                 "⚪": "판정 보류 (자료 부족)"}
 
 DEFAULT_CFG = {
@@ -5498,7 +5500,17 @@ DEFAULT_CFG = {
     "grades": {"🟢": 70, "🟡": 55, "🟠": 40},
     # 지표별 가중치 (자료 없는 지표는 빼고 나머지로 평균)
     "weights": {"per": 30, "pbr": 20, "fper": 15, "roe": 25, "dy": 10},
-    "roe": {"bad": 5, "good": 20},               # ROE 5% 이하 0점 → 20% 이상 100점
+    "roe": {"bad": 5, "good": 20},               # ROE 5% 이하 0점 → 20% 이상 100점 (기본)
+    # 업종별 ROE 기준 [0점, 100점] — 자본을 많이 쓰는 업종은 구조적으로 ROE가 낮아 기준을 낮춤 (임의 설정, 조정 가능)
+    "roe_sector": {"Financial Services": [4, 12], "Utilities": [4, 12], "Real Estate": [3, 10],
+                   "Energy": [4, 15], "Basic Materials": [4, 15]},
+    "roe_industry": {"Auto Manufacturers": [4, 14], "Auto Parts": [4, 14]},
+    "fresh_days": 165,                            # 재무 기준일이 이보다 오래되면 '최신 분기 실적 미반영' (분기 91일 + 발표 기한 여유)
+    "flag_cap": 50,                               # 야후 값과 재무제표 계산이 크게 다른 지표는 최대 이 점수
+    # 재무 안전 점검 (점수에 더하지 않고 '상한'으로만 씀)
+    "safety": {"de_max": 200, "de_max_sector": {"Utilities": 350, "Real Estate": 350},
+               "de_max_industry": {"Auto Manufacturers": 300}, "skip_sector": ["Financial Services"],
+               "accrual_ratio": 1.5},             # 순이익이 영업현금흐름의 1.5배를 넘으면 '현금 뒷받침 약함' 경고
     "fper": {"bad": 1.15, "good": 0.75},         # 선행 PER ÷ PER: 1.15배 이상(이익 감소 예상) 0점 → 0.75배 이하(이익 증가 예상) 100점
     "history_years": 5, "min_months": 18, "report_lag_days": 90,
     "check_tol": 25,                              # 야후 값과 직접 계산 값이 25% 넘게 다르면 '확인 필요'
@@ -5508,7 +5520,7 @@ DEFAULT_CFG = {
 
 LABEL = {"per": "PER (최근 4분기)", "fper": "선행 PER (내년 예상)", "pbr": "PBR", "roe": "ROE", "dy": "배당수익률"}
 HOW = {"per": "자기 과거 대비 낮을수록 높은 점수", "pbr": "자기 과거 대비 낮을수록 높은 점수",
-       "dy": "자기 과거 대비 높을수록 높은 점수", "roe": "5% → 0점 · 20% 이상 → 100점",
+       "dy": "자기 과거 대비 높을수록 높은 점수", "roe": "업종별 기준 (기본 5% → 0점 · 20% 이상 → 100점)",
        "fper": "PER보다 낮을수록(이익 증가 예상) 높은 점수"}
 
 
@@ -5549,7 +5561,8 @@ def fetch(ticker, yf=None):
         import yfinance as yf
     t = yf.Ticker(ticker)
     raw = {"ticker": ticker, "fetched": datetime.now().strftime("%Y-%m-%d %H:%M"), "errors": []}
-    for k in ("info", "income_stmt", "quarterly_income_stmt", "balance_sheet", "quarterly_balance_sheet", "calendar"):
+    for k in ("info", "income_stmt", "quarterly_income_stmt", "balance_sheet", "quarterly_balance_sheet", "calendar",
+              "cashflow", "quarterly_cashflow"):
         try:
             raw[k] = getattr(t, k)
         except Exception as e:
@@ -5603,6 +5616,33 @@ def _ttm_ni(raw):
         return float(q.iloc[-4:].sum()), q.index[-1], "최근 4분기"
     a = _row(raw.get("income_stmt"), NI)
     return (float(a.iloc[-1]), a.index[-1], "최근 연간") if len(a) else (None, None, None)
+
+
+OCF = ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"]
+CAPEX = ["Capital Expenditure"]
+FCF = ["Free Cash Flow"]
+DEBT = ["Total Debt"]
+
+
+def _ttm(raw, qkey, akey, names):
+    """분기 4개 합(최근 4분기), 없으면 최근 연간 → (값, 기준일, 종류)"""
+    q = _row(raw.get(qkey), names)
+    if len(q) >= 4 and (q.index[-1] - q.index[-4]).days < 400:
+        return float(q.iloc[-4:].sum()), q.index[-1], "최근 4분기"
+    a = _row(raw.get(akey), names)
+    return (float(a.iloc[-1]), a.index[-1], "최근 연간") if len(a) else (None, None, None)
+
+
+def roe_band(info, cfg):
+    """업종별 ROE 기준 (0점, 100점, 설명)"""
+    sec, ind = (info or {}).get("sector") or "", (info or {}).get("industry") or ""
+    for k, v in (cfg.get("roe_industry") or {}).items():
+        if k and k in ind:
+            return float(v[0]), float(v[1]), ind
+    v = (cfg.get("roe_sector") or {}).get(sec)
+    if v:
+        return float(v[0]), float(v[1]), sec
+    return float(cfg["roe"]["bad"]), float(cfg["roe"]["good"]), None
 
 
 def _equity_now(raw):
@@ -5660,9 +5700,11 @@ def compute(raw, cfg):
     tol = cfg["check_tol"] / 100
     ni, ni_dt, ni_kind = _ttm_ni(raw)
     eq, eq_dt = _equity_now(raw)
-    M, flags, notes = {}, {}, []
+    M, flags, notes, compared = {}, {}, [], []
 
     def check(k, yahoo, mine, what):
+        if yahoo is not None and mine is not None and mine > 0 and yahoo > 0:
+            compared.append(k)
         if yahoo is not None and mine is not None and mine > 0 and yahoo > 0 and abs(yahoo / mine - 1) > tol:
             flags[k] = f"야후 {yahoo:.2f} vs 재무제표 계산 {mine:.2f} ({what}) — 차이 {abs(yahoo / mine - 1) * 100:.0f}%, 공시로 확인 필요"
 
@@ -5680,7 +5722,7 @@ def compute(raw, cfg):
     elif pe_y or pe_m:
         pe = pe_y if pe_y else pe_m
         if not pe_y:
-            notes.append("PER: 야후 값이 없어 재무제표(순이익 ÷ 시가총액)로 계산")
+            notes.append("PER: 야후 값이 없어 재무제표(시가총액 ÷ 순이익)로 계산")
         check("per", pe_y, pe_m, "시가총액 ÷ " + (ni_kind or "순이익"))
         hist = _hist_ratio(close, _row(raw.get("income_stmt"), NI), ni, price / pe if pe else None, lag, yrs) if ni and ni > 0 else None
         M["per"] = dict(v=pe, hist=hist)
@@ -5698,7 +5740,7 @@ def compute(raw, cfg):
     if pb_y or pb_m:
         pb = pb_y if pb_y else pb_m
         if not pb_y:
-            notes.append("PBR: 야후 값이 없어 재무제표(자본총계 ÷ 시가총액)로 계산")
+            notes.append("PBR: 야후 값이 없어 재무제표(시가총액 ÷ 자본총계)로 계산")
         check("pbr", pb_y, pb_m, "시가총액 ÷ 자본총계")
         hist = _hist_ratio(close, _row(raw.get("balance_sheet"), EQUITY), eq, price / pb if pb else None, lag, yrs) if eq else None
         M["pbr"] = dict(v=pb, hist=hist)
@@ -5710,6 +5752,8 @@ def compute(raw, cfg):
     roe_m = ni / eq * 100 if (ni is not None and eq and eq > 0) else None
     if roe_y is not None or roe_m is not None:
         roe = roe_y if roe_y is not None else roe_m
+        if roe_y is not None and roe_m is not None:
+            compared.append("roe")
         if roe_y is not None and roe_m is not None and abs(roe_y - roe_m) > max(3, abs(roe_m) * tol):
             flags["roe"] = f"야후 {roe_y:.1f}% vs 재무제표 계산 {roe_m:.1f}% — 공시로 확인 필요"
         M["roe"] = dict(v=roe)
@@ -5725,13 +5769,33 @@ def compute(raw, cfg):
         start_ok = mo.index >= dv.index[0] + pd.DateOffset(years=1)
         hist = (d_at / mo * 100)[start_ok]
         y_dy = _num(info.get("trailingAnnualDividendYield"))
+        if y_dy is not None and dy > 0:
+            compared.append("dy")
         if y_dy is not None and dy > 0 and abs(y_dy * 100 / dy - 1) > tol:
             flags["dy"] = f"야후 {y_dy * 100:.2f}% vs 배당 내역 계산 {dy:.2f}% — 특별배당·통화 확인 필요"
         M["dy"] = dict(v=dy, hist=hist if len(hist) else None)
     elif price:
         M["dy"] = dict(v=0.0, hist=None, why="최근 5년 배당 없음")
+    # 재무 안전 점검: 영업현금흐름 · 잉여현금흐름 · 부채비율 · 이익의 현금 뒷받침
+    ocf, ocf_dt, ocf_kind = _ttm(raw, "quarterly_cashflow", "cashflow", OCF)
+    fcf, _fd, _fk = _ttm(raw, "quarterly_cashflow", "cashflow", FCF)
+    if fcf is None and ocf is not None:
+        cx, _cd, _ck = _ttm(raw, "quarterly_cashflow", "cashflow", CAPEX)
+        fcf = ocf + cx if cx is not None else None          # 야후 설비투자는 음수
+    debt = None
+    for src in ("quarterly_balance_sheet", "balance_sheet"):
+        d_ = _row(raw.get(src), DEBT)
+        if len(d_):
+            debt = float(d_.iloc[-1])
+            break
+    de = debt / eq * 100 if (debt is not None and eq and eq > 0) else None
+    if de is None:
+        de_y = _num(info.get("debtToEquity"))            # 야후는 % 단위
+        de = de_y if de_y is not None and de_y >= 0 else None
+    safety = dict(ocf=ocf, ocf_kind=ocf_kind, fcf=fcf, debt=debt, de=de, ni=ni,
+                  accrual=(ni / ocf if (ni and ocf and ni > 0 and ocf > 0) else None))
     return dict(M=M, flags=flags, notes=notes, info=info, price=price, close=close, loss=loss, live=live,
-                fin_date=ni_dt or eq_dt, fin_kind=ni_kind)
+                fin_date=ni_dt or eq_dt, fin_kind=ni_kind, compared=compared, safety=safety)
 
 
 def _scores(c, cfg, price=None):
@@ -5751,10 +5815,52 @@ def _scores(c, cfg, price=None):
         out["dy"] = dict(v=cur, s=_pct(d["hist"], cur), pct=_pct(d["hist"], cur))
     d = c["M"].get("roe")
     if d and d.get("v") is not None:
-        out["roe"] = dict(v=d["v"], s=lin(d["v"], cfg["roe"]["bad"], cfg["roe"]["good"]))
+        bad, good, _src = roe_band(c.get("info"), cfg)
+        out["roe"] = dict(v=d["v"], s=lin(d["v"], bad, good))
     d = c["M"].get("fper")
     if d and d.get("ratio"):
         out["fper"] = dict(v=d["v"] * f, s=lin(d["ratio"], cfg["fper"]["bad"], cfg["fper"]["good"]), ratio=d["ratio"])
+    cap = cfg.get("flag_cap")
+    if cap is not None:
+        for k in (c.get("flags") or {}):
+            if k in out and np.isfinite(out[k]["s"]) and out[k]["s"] > cap:
+                out[k]["s"], out[k]["capped"] = float(cap), True
+    return out
+
+
+REASON_DOWN = {"per": "PER이 자기 과거보다 높음", "pbr": "PBR이 자기 과거보다 높음", "fper": "이익 증가 전망 약함",
+               "roe": "수익성(ROE) 낮음", "dy": "배당수익률이 과거보다 낮음"}
+REASON_UP = {"per": "PER이 자기 과거보다 낮음", "pbr": "PBR이 자기 과거보다 낮음", "fper": "이익 증가 전망",
+             "roe": "수익성(ROE) 높음", "dy": "배당수익률이 과거보다 높음"}
+
+
+def _reasons(sc, cfg):
+    """점수를 가장 많이 깎은 항목 / 가장 많이 올린 항목 (가중치 반영)"""
+    W = cfg["weights"]
+    den = sum(W[k] for k in sc if k in W and np.isfinite(sc[k]["s"])) or 1
+    down = sorted([((100 - sc[k]["s"]) * W[k] / den, k) for k in sc if k in W and np.isfinite(sc[k]["s"]) and sc[k]["s"] < 50], reverse=True)
+    up = sorted([(sc[k]["s"] * W[k] / den, k) for k in sc if k in W and np.isfinite(sc[k]["s"]) and sc[k]["s"] >= 60], reverse=True)
+    return [f"{REASON_DOWN[k]} ({sc[k]['s']:.0f}점)" for _, k in down[:2]], [f"{REASON_UP[k]} ({sc[k]['s']:.0f}점)" for _, k in up[:2]]
+
+
+def safety_caps(c, cfg, today=None):
+    """점수와 별개로 등급 상한을 거는 조건들 → [(최대 등급, 이유)]"""
+    out = []
+    S = cfg.get("safety") or {}
+    info = c.get("info") or {}
+    sec, ind = info.get("sector") or "", info.get("industry") or ""
+    today = pd.Timestamp(today or pd.Timestamp.today()).normalize()
+    fd = c.get("fin_date")
+    if fd is not None and (today - pd.Timestamp(fd)).days > cfg.get("fresh_days", 165):
+        out.append(("🟡", f"최신 분기 실적 미반영 — 재무 기준 {pd.Timestamp(fd):%Y-%m-%d}, 그다음 분기 실적이 이미 나왔을 시기예요 (야후 갱신 지연)"))
+    sf = c.get("safety") or {}
+    if sec not in (S.get("skip_sector") or []):
+        if sf.get("ocf") is not None and sf["ocf"] < 0:
+            out.append(("🟠", f"영업활동 현금흐름 마이너스 ({sf.get('ocf_kind') or ''}) — 장사로 현금을 못 벌고 있어요"))
+        lim = next((v for k, v in (S.get("de_max_industry") or {}).items() if k and k in ind), None) \
+            or (S.get("de_max_sector") or {}).get(sec) or S.get("de_max")
+        if lim and sf.get("de") is not None and sf["de"] > lim:
+            out.append(("🟡", f"부채비율 {sf['de']:.0f}% — 이 업종 기준 {lim:.0f}% 초과"))
     return out
 
 
@@ -5780,8 +5886,15 @@ def evaluate(raw, inputs=None, cfg=None, **_):
     c = compute(raw, cfg)
     sc = _scores(c, cfg)
     score, n = _total(sc, cfg)
+    score = float(round(score)) if np.isfinite(score) else score     # 화면 점수와 등급 기준을 같은 정수로
     verdict = _grade(score, n, c["loss"], cfg)
+    caps = safety_caps(c, cfg) if verdict != "⚪" else []
+    for mx, _why in caps:
+        if VERDICT_ORDER[verdict] < VERDICT_ORDER[mx]:
+            verdict = mx
     vtext = VERDICT_TEXT[verdict]
+    r_down, r_up = _reasons(sc, cfg)
+    bad_, good_, band_src = roe_band(c.get("info"), cfg)
     if verdict == "⚪" and c["loss"]:
         vtext = "판정 보류 (적자라 PER 등 판단 지표가 부족)"
     cur = c["info"].get("currency") or ""
@@ -5799,11 +5912,14 @@ def evaluate(raw, inputs=None, cfg=None, **_):
         elif k == "fper":
             where = (f"PER의 {s['ratio']:.2f}배 ({'이익 증가 예상' if s['ratio'] < 0.95 else '이익 감소 예상' if s['ratio'] > 1.05 else '이익 비슷'})" if s else "-")
         else:
-            where = ("높음" if d.get("v", 0) >= 15 else "보통" if d.get("v", 0) >= 8 else "낮음") if d.get("v") is not None else "-"
+            rv = d.get("v") if isinstance(d, dict) else None
+            where = (("높음" if rv >= good_ else "보통" if rv >= (bad_ + good_) / 2 else "낮음")
+                     + f" ({'업종 기준' if band_src else '기준'} {bad_:g}→{good_:g}%)") if rv is not None else "-"
         v = d.get("v") if isinstance(d, dict) else None
         val = "-" if v is None else (f"{v:.1f}%" if k in ("roe", "dy") else f"{v:.2f}배" if v < 3 else f"{v:.1f}배")
         rows.append(dict(key=k, 지표=LABEL[k], 값=val + (" ⚠️" if k in c["flags"] else ""), 과거범위=rng, 위치=where,
-                         점수=round(s["s"]) if s and np.isfinite(s["s"]) else "-", 가중치=cfg["weights"].get(k, 0),
+                         점수=(f"{round(s['s'])} (상한)" if s.get("capped") else round(s["s"])) if s and np.isfinite(s["s"]) else "-",
+                         가중치=cfg["weights"].get(k, 0),
                          why=(d.get("why") if isinstance(d, dict) and d else "자료 없음")))
     # 판정이 바뀌는 가격 (🟢 기준 점수가 되는 주가)
     green = cfg["grades"]["🟢"]
@@ -5826,6 +5942,9 @@ def evaluate(raw, inputs=None, cfg=None, **_):
                             else f"주가가 {fmt_px(p_green, cur)} 위로 오르면 🟢에서 내려감 ({(p_green / p0 - 1) * 100:+.0f}%)")
         if c["loss"]:
             cond.append("적자 기업이라 최대 🟠 — 흑자 전환 전에는 PER로 판단할 수 없음")
+        if caps:
+            cond = [("(점수 기준) " + x) if x.startswith("주가") else x for x in cond]
+            cond.append("아래 '등급 상한' 조건이 풀리기 전에는 점수가 높아도 " + caps[0][0] + "보다 위로 올라가지 않음")
     # 다음 점검
     nxt, nxt_src = None, None
     cal = raw.get("calendar")
@@ -5848,7 +5967,9 @@ def evaluate(raw, inputs=None, cfg=None, **_):
                 notes=c["notes"] + [f"조회 실패: {e}" for e in raw.get("errors", [])], loss=c["loss"], cond=cond, p_green=p_green,
                 price=p0, currency=cur, fin_date=c["fin_date"], fin_kind=c["fin_kind"], hist_years=(max(hy) / 12 if hy else 0),
                 price_date=(c["close"].index[-1] if c["close"] is not None and len(c["close"]) else None),
-                fetched=raw.get("fetched"), next_check=nxt, next_src=nxt_src, cfg=cfg)
+                fetched=raw.get("fetched"), next_check=nxt, next_src=nxt_src, cfg=cfg,
+                caps=caps, safety=c.get("safety") or {}, compared=c.get("compared") or [], reasons_down=r_down, reasons_up=r_up,
+                roe_band=(bad_, good_, band_src), sector=c["info"].get("sector"), industry=c["info"].get("industry"))
 
 
 def fmt_px(p, cur):
@@ -5990,12 +6111,18 @@ def _pivots(x, k, kind):
     return out
 
 
-def analyze_tf(daily, key, crypto=False):
-    """daily: 일봉 OHLCV · key: M/W/D · crypto: 코인은 변동성이 커서 '큰 하락'·'박스 높이' 기준을 넓힘"""
+def analyze_tf(daily, key, crypto=False, today=None):
+    """daily: 일봉 OHLCV · key: M/W/D · crypto: 코인은 변동성이 커서 '큰 하락'·'박스 높이' 기준을 넓힘
+    today: 거래소 현지 오늘 날짜 — 주봉·월봉은 기간이 끝나지 않은 마지막 봉(미완성)을 빼고 봄"""
     p = dict(TF[key])
     if crypto:
         p["dd_min"], p["box_cap"] = p["dd_min"] * 1.5, p["box_cap"] * 1.6
     df = _resample(daily, p["rule"])
+    partial = False
+    if p["rule"] and len(df):
+        td = pd.Timestamp(today or pd.Timestamp.today()).normalize()
+        if df.index[-1].normalize() >= td:                # 이번 주(금요일)·이번 달(말일)이 아직 안 끝남
+            df, partial = df.iloc[:-1], True
     if len(df) < max(30, p["look"] // 2):
         return dict(key=key, name=p["name"], ok=False, why=f"{p['name']} 자료 부족 ({len(df)}개)")
     n = len(df)
@@ -6149,6 +6276,7 @@ def analyze_tf(daily, key, crypto=False):
     else:
         lvl = 0
     return dict(key=key, name=p["name"], ok=True, df=df, lvl=lvl, ma=ma, obv=obv, ma_n=p["ma"], stage=STAGE[lvl], C=C, D=D, marks=marks, ev=ev,
+                partial=partial,
                 dd=dd * 100, peak=peak, trough=trough, box_high=box_high, close=close, atr=a_now, n_after=na,
                 trough_date=df.index[t])
 
@@ -6187,7 +6315,10 @@ def bottom_analysis(raw, crypto=False):
     if not len(daily):
         return dict(ok=False, why="가격 자료 없음")
     asof = daily.index[-1]
-    R = {k: analyze_tf(daily, k, crypto) for k in ("M", "W", "D")}
+    tk = str(raw.get("ticker") or "").upper()
+    tz = "Asia/Seoul" if tk.endswith((".KS", ".KQ")) else "UTC" if (tk.endswith(("-USD", "-KRW")) or "/" in tk) else "America/New_York"
+    today = pd.Timestamp.now(tz=tz).normalize().tz_localize(None)
+    R = {k: analyze_tf(daily, k, crypto, today) for k in ("M", "W", "D")}
     lv = {k: (R[k]["lvl"] if R[k]["ok"] else None) for k in R}
     w, d = lv["W"], lv["D"]
     if w is None:
@@ -6381,11 +6512,18 @@ def _lt_card(LT, r, raw=None):
     sc = r["score"]
     pd_ = f" ({pd.Timestamp(r['price_date']):%m-%d})" if r.get("price_date") is not None else ""
     box(f"### {v} {r['verdict_text']}\n**{r['name']} ({r['ticker']})** · 전일 종가{pd_} {LT.fmt_px(r['price'], r['currency'])}"
-        + (f" · 점수 **{math.floor(sc)} / 100**" if (np.isfinite(sc) and v != "⚪") else ""))
+        + (f" · 점수 **{int(round(sc))} / 100**" if (np.isfinite(sc) and v != "⚪") else ""))
+    if v != "⚪" and (r.get("reasons_down") or r.get("reasons_up")):
+        st.markdown((f"📉 **점수를 깎은 주 원인**: {' · '.join(r['reasons_down'])}" if r.get("reasons_down") else "")
+                    + ("  \n" if r.get("reasons_down") and r.get("reasons_up") else "")
+                    + (f"📈 **점수를 올린 항목**: {' · '.join(r['reasons_up'])}" if r.get("reasons_up") else ""))
+    for mx, why in (r.get("caps") or []):
+        st.warning(f"⛔ 등급 상한 {mx}: {why}")
     if raw is not None:
         _lt_peak_line(LT, raw, r["currency"])
     G = r["cfg"]["grades"]
-    st.caption(f"등급 기준: 🟢 {G['🟢']}점 이상 · 🟡 {G['🟡']}–{G['🟢'] - 1}점 · 🟠 {G['🟠']}–{G['🟡'] - 1}점 · 🔴 {G['🟠']}점 미만 · 적자 기업은 최대 🟠")
+    st.caption(f"등급 기준: 🟢 {G['🟢']}점 이상 · 🟡 {G['🟡']}–{G['🟢'] - 1}점 · 🟠 {G['🟠']}–{G['🟡'] - 1}점 · 🔴 {G['🟠']}점 미만 · "
+               "적자 기업은 최대 🟠 · 최신 실적 미반영·부채 과다는 최대 🟡 · 영업현금흐름 마이너스는 최대 🟠")
     for c in r["cond"]:
         st.markdown(f"- 🔁 {c}")
 
@@ -6396,14 +6534,21 @@ def _lt_detail(LT, r):
         rows.append({"지표": x["지표"], "지금": x["값"], f"과거 범위 (약 {r['hist_years']:.0f}년)": x["과거범위"],
                      "지금 위치": x["위치"] if x["위치"] != "-" else (x["why"] or "-"), "점수": x["점수"], "비중": f"{x['가중치']}%"})
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-    st.caption("PER·PBR은 이 종목의 과거와 비교해 낮을수록, 배당수익률은 높을수록 높은 점수 · ROE는 5% 이하 0점 ~ 20% 이상 100점 · "
+    bad, good, src = r.get("roe_band") or (5, 20, None)
+    st.caption("PER·PBR은 이 종목의 과거와 비교해 낮을수록, 배당수익률은 높을수록 높은 점수 · "
+               f"ROE는 {bad:g}% 이하 0점 ~ {good:g}% 이상 100점" + (f" ({src} 업종 기준 — 자본을 많이 쓰는 업종은 기준을 낮춤)" if src else "") + " · "
                "선행 PER이 지금 PER보다 낮으면(이익 증가 예상) 높은 점수 · 자료 없는 지표는 빼고 나머지로 평균")
     if r["flags"]:
-        st.markdown("**🔎 값 확인 필요** (야후 값과 재무제표로 직접 계산한 값이 크게 다름)")
+        st.markdown(f"**🔎 값 확인 필요** (야후 값과 재무제표로 직접 계산한 값이 크게 다름 → 그 지표는 최대 {r['cfg'].get('flag_cap', 50)}점)")
         for k, t in r["flags"].items():
             st.markdown(f"- {LT.LABEL[k]}: {t}")
-    else:
-        st.caption("✅ 야후 값과 재무제표로 직접 계산한 값이 서로 맞아요 (PER·PBR·ROE·배당수익률 대조)")
+    nm = {"per": "PER", "pbr": "PBR", "roe": "ROE", "dy": "배당수익률"}
+    ok_ = [nm[k] for k in dict.fromkeys(r.get("compared") or []) if k not in r["flags"] and k in nm]
+    if ok_:
+        st.caption(f"✅ 야후 값과 재무제표 계산 값이 서로 맞아요 ({'·'.join(ok_)} 대조)")
+    elif not r["flags"]:
+        st.caption("ℹ️ 대조할 야후 값이 없어 재무제표로 직접 계산한 값만 썼어요 (교차 확인 못 함)")
+    _lt_safety(LT, r)
     for n in r["notes"]:
         st.caption(f"ℹ️ {n}")
     st.caption((f"출처: Yahoo Finance · 재무 기준 {pd.Timestamp(r['fin_date']):%Y-%m-%d} ({r['fin_kind']})" if r["fin_date"] is not None
@@ -6412,6 +6557,44 @@ def _lt_detail(LT, r):
                + " · 과거 범위는 야후 연간 재무 기준이라 약 3~4년")
     if r["next_check"] is not None:
         st.markdown(f"**📅 다음 점검**: {pd.Timestamp(r['next_check']):%Y-%m-%d} ({r['next_src']})")
+
+
+def _big_money(x, cur):
+    if x is None or not np.isfinite(x):
+        return "-"
+    a, sg = abs(x), "-" if x < 0 else ""
+    if cur == "KRW":
+        return f"{sg}{a / 1e12:,.1f}조원" if a >= 1e12 else f"{sg}{a / 1e8:,.0f}억원"
+    u = "$" if cur in ("USD", "") else cur + " "
+    return f"{sg}{u}{a / 1e9:,.2f}B" if a >= 1e9 else f"{sg}{u}{a / 1e6:,.0f}M"
+
+
+def _lt_safety(LT, r):
+    """재무 안전 점검: 점수에 더하지 않고, 위험하면 등급 상한만 검"""
+    sf, cur = r.get("safety") or {}, r.get("currency") or ""
+    if not any(sf.get(k) is not None for k in ("ocf", "fcf", "de")):
+        st.caption("🧱 재무 안전 점검: 야후에 현금흐름·부채 자료가 없어 건너뜀")
+        return
+    S = r["cfg"].get("safety") or {}
+    fin = (r.get("sector") or "") in (S.get("skip_sector") or [])
+    rows = []
+    if sf.get("ocf") is not None:
+        rows.append({"항목": f"영업활동 현금흐름 ({sf.get('ocf_kind') or ''})", "값": _big_money(sf["ocf"], cur),
+                     "판단": "금융업은 판단 제외" if fin else ("✅ 플러스" if sf["ocf"] > 0 else "⛔ 마이너스 → 최대 🟠")})
+    if sf.get("fcf") is not None:
+        rows.append({"항목": "잉여현금흐름 (영업현금 − 설비투자)", "값": _big_money(sf["fcf"], cur),
+                     "판단": "✅ 플러스" if sf["fcf"] > 0 else "ℹ️ 마이너스 (투자 확대 중일 수 있음 · 등급 영향 없음)"})
+    if sf.get("de") is not None:
+        lim = next((v for k, v in (S.get("de_max_industry") or {}).items() if k and k in (r.get("industry") or "")), None) \
+            or (S.get("de_max_sector") or {}).get(r.get("sector") or "") or S.get("de_max")
+        rows.append({"항목": "부채비율 (총차입금 ÷ 자기자본)", "값": f"{sf['de']:.0f}%",
+                     "판단": "금융업은 판단 제외" if fin else (f"✅ 기준 {lim:.0f}% 이하" if sf["de"] <= lim else f"⚠️ 기준 {lim:.0f}% 초과 → 최대 🟡")})
+    if sf.get("accrual") is not None:
+        bad = sf["accrual"] > S.get("accrual_ratio", 1.5)
+        rows.append({"항목": "이익의 현금 뒷받침 (순이익 ÷ 영업현금흐름)", "값": f"{sf['accrual']:.2f}배",
+                     "판단": "⚠️ 순이익이 현금보다 훨씬 큼 — 평가이익 등 비현금 이익 가능성 (등급 영향 없음)" if bad else "✅ 현금으로 뒷받침됨"})
+    st.markdown("**🧱 재무 안전 점검** (점수에 더하지 않고, 위험하면 등급 상한만 걸어요)")
+    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
 
 def _lt_plan(LT, r):
@@ -6585,13 +6768,15 @@ def _lt_bottom(LT, raw, r, crypto=False):
     except Exception:
         pass
     if ba.get("asof") is not None:
-        st.caption(f"🕒 차트 해석 기준: {pd.Timestamp(ba['asof']):%Y-%m-%d} 봉까지 (오늘 봉은 장중 미완성일 수 있어 빼고 전일 봉까지만 봐요)")
+        pt = [ba["tf"][k]["name"] for k in ("W", "M") if ba["tf"][k].get("ok") and ba["tf"][k].get("partial")]
+        st.caption(f"🕒 차트 해석 기준: {pd.Timestamp(ba['asof']):%Y-%m-%d} 봉까지 (오늘 봉은 장중 미완성일 수 있어 빼고 전일 봉까지만 봐요)"
+                   + (f" · {'·'.join(pt)}은 이번 기간이 아직 안 끝나 마지막 미완성 봉을 빼고 봐요" if pt else ""))
     v = r["verdict"] if r else "⚪"
     if ba["buy"]:
-        st.caption({"🟢": "가격 지표도 과거 대비 싼 편이고 차트 바닥도 확인 — 둘이 함께 맞는 구간이에요.",
-                    "🟡": "차트 바닥은 확인, 가격 지표는 보통 — 1차는 작게 시작하는 게 무난해요.",
-                    "🟠": "차트는 바닥이지만 가격 지표는 비싼 편 — 바닥 반등만 노리는 매매가 될 수 있어요.",
-                    "🔴": "차트는 바닥이지만 가격 지표는 많이 비쌈 — 크게 사기엔 근거가 약해요."}.get(v, ""))
+        st.caption({"🟢": "가치 점수도 높고 차트 바닥도 확인 — 둘이 함께 맞는 구간이에요.",
+                    "🟡": "차트 바닥은 확인, 가치 점수는 보통 — 1차는 작게 시작하는 게 무난해요.",
+                    "🟠": "차트는 바닥이지만 가치 점수가 낮음 — 바닥 반등만 노리는 매매가 될 수 있어요.",
+                    "🔴": "차트는 바닥이지만 가치 점수가 매우 낮음 — 크게 사기엔 근거가 약해요."}.get(v, ""))
     z = ba.get("zones")
     if z and z["fail_now"]:
         st.error(f"⚠️ 바닥 실패 경고: 지금 가격이 바닥({LT.fmt_px(z['low'], r['currency'] if r else '')}) 아래예요. "
@@ -7286,7 +7471,7 @@ def _brief_line(b):
     elif bt.startswith("↗️"):
         parts.append("바닥에서 크게 반등 — 추격 매수 주의")
     if b.get("val"):
-        parts.append(f"가격 지표 {b['val']} {b['val_text'].split(' — ')[0]}")
+        parts.append(f"가치 점수 {b['val']} {b['val_text'].split(' — ')[0]}")
     return " · ".join(parts) or "판정 자료 부족"
 
 
@@ -7342,9 +7527,9 @@ def render_portfolio_brief():
             if b["crypto"]:
                 c4.markdown("**🎯 스윙 규칙 판정**  \n" + f"{b.get('verdict') or '-'}  \n단계: {b.get('stage') or '-'}")
             else:
-                c4.markdown("**🏷️ 가격 지표 · 스윙 판정**  \n"
+                c4.markdown("**🏷️ 가치 점수 · 스윙 판정**  \n"
                             + (f"{b['val']} {b['val_text']}" + (f" ({math.floor(b['val_score'])}점)" if b.get('val_score') == b.get('val_score') and b.get('val_score') is not None and b['val'] != '⚪' else "")
-                               if b.get("val") else "가격 지표 없음")
+                               if b.get("val") else "가치 점수 없음")
                             + f"  \n스윙: {b.get('verdict') or '-'}"
                             + (f"  \n📅 다음 실적 {pd.Timestamp(b['next_check']):%Y-%m-%d}" if b.get("next_check") is not None else ""))
             notes = [x for x in (b.get("note"), (f"⚠️ 일부 자료 조회 실패 ({b['err']})" if b.get("err") else "")) if x]
@@ -7352,7 +7537,7 @@ def render_portfolio_brief():
                 st.caption(" · ".join(notes))
             st.button("🔍 차트·분할 매수 구간 자세히 보기 →", key=f"pf_go_{b['t']}", on_click=_pf_go_detail(b["t"], b["crypto"]))
     st.caption("판정은 앱의 기존 기준 그대로예요 (추세·국면 = 종목 상세/오늘의 매수 엔진 · 바닥 = 장기 투자 탭 차트 바닥 분석 · "
-               "가격 지표 = PER·PBR 등 5개) · 전일 종가 기준 · 매수·매도 신호로 검증된 것은 아니에요.")
+               "가치 점수 = PER·PBR 등 5개) · 전일 종가 기준 · 매수·매도 신호로 검증된 것은 아니에요.")
 
 
 def render_home():
