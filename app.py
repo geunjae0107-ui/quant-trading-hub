@@ -1537,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v2.5.0 (2026-12-23 · 📂 기존 국내·미국 섹터에 코스피200·S&P500 종목 추가 (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
+APP_VERSION = "v2.5.2 (2026-12-23 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -3884,7 +3884,7 @@ ADBE|어도비|소프트웨어·AI
 AMD|AMD|반도체·AI
 AFL|Aflac|금융
 A|Agilent Technologies|헬스케어
-APD|Air Products|소재·화학
+APD|에어프로덕츠|소재·화학
 ABNB|에어비앤비|소비·모빌리티
 AKAM|Akamai Technologies|소프트웨어·AI
 ALB|Albemarle Corporation|소재·화학
@@ -3903,18 +3903,18 @@ AEP|아메리칸일렉트릭파워|전력·원전
 AXP|아메리칸익스프레스|금융
 AIG|AIG|금융
 AMT|아메리칸타워|부동산·리츠
-AWK|American Water Works|유틸리티 (가스·수도)
+AWK|아메리칸워터웍스|유틸리티 (가스·수도)
 AMP|Ameriprise Financial|금융
 AME|Ametek|산업재·운송
 AMGN|암젠|헬스케어
-APH|Amphenol|IT 하드웨어·서비스
+APH|암페놀|IT 하드웨어·서비스
 ADI|아날로그디바이스|반도체·AI
 AON|Aon plc|금융
 APA|APA Corporation|에너지
 APO|아폴로|금융
 AAPL|애플|IT 하드웨어·서비스
-AMAT|어플라이드머티어리얼즈|반도체·AI
-APP|앱러빈|통신·미디어
+AMAT|어플라이드머티리얼즈|반도체·AI
+APP|앱러빈|소프트웨어·AI
 APTV|Aptiv|소비·모빌리티
 ACGL|Arch Capital Group|금융
 ADM|Archer Daniels Midland|필수소비재 (식품·생활)
@@ -3923,7 +3923,7 @@ ANET|아리스타네트웍스|IT 하드웨어·서비스
 AJG|Arthur J. Gallagher & Co.|금융
 AIZ|Assurant|금융
 T|AT&T|통신·미디어
-ATO|Atmos Energy|유틸리티 (가스·수도)
+ATO|애트모스에너지|유틸리티 (가스·수도)
 ADSK|오토데스크|소프트웨어·AI
 ADP|ADP|산업재·운송
 AZO|오토존|소비·모빌리티
@@ -3963,7 +3963,7 @@ CVNA|Carvana|소비·모빌리티
 CASY|Casey's|필수소비재 (식품·생활)
 CAT|캐터필러|산업재·운송
 CBOE|Cboe Global Markets|금융
-CBRE|CBRE Group|부동산·리츠
+CBRE|CBRE|부동산·리츠
 CDW|CDW Corporation|IT 하드웨어·서비스
 COR|Cencora|헬스케어
 CNC|Centene Corporation|헬스케어
@@ -3971,7 +3971,7 @@ CNP|CenterPoint Energy|전력·원전
 CF|CF Industries|소재·화학
 CRL|Charles River Laboratories|헬스케어
 SCHW|찰스슈왑|금융
-CHTR|Charter Communications|통신·미디어
+CHTR|차터커뮤니케이션스|통신·미디어
 CVX|쉐브론|에너지
 CMG|치폴레|소비·모빌리티
 CB|처브|금융
@@ -4003,9 +4003,9 @@ GLW|코닝|IT 하드웨어·서비스
 CPAY|Corpay|금융
 CSGP|CoStar Group|부동산·리츠
 COST|코스트코|필수소비재 (식품·생활)
-CRH|CRH plc|소재·화학
+CRH|CRH|소재·화학
 CRWD|크라우드스트라이크|사이버보안
-CCI|Crown Castle|부동산·리츠
+CCI|크라운캐슬|부동산·리츠
 CSX|CSX|산업재·운송
 CMI|Cummins|산업재·운송
 CVS|CVS헬스|헬스케어
@@ -4076,7 +4076,7 @@ FLEX|Flex Ltd.|IT 하드웨어·서비스
 F|포드|소비·모빌리티
 FTNT|포티넷|사이버보안
 FTV|Fortive|산업재·운송
-FOXA|Fox Corporation (Class A)|통신·미디어
+FOXA|폭스 A|통신·미디어
 FOX|Fox Corporation (Class B)|통신·미디어
 BEN|Franklin Resources|금융
 FCX|프리포트맥모란|소재·화학
@@ -4085,7 +4085,7 @@ IT|Gartner|IT 하드웨어·서비스
 GE|GE에어로스페이스|방산
 GEHC|GE HealthCare|헬스케어
 GEV|GE버노바|산업재·운송
-GEN|Gen Digital|사이버보안
+GEN|젠디지털|사이버보안
 GNRC|Generac|산업재·운송
 GD|제너럴다이내믹스|방산
 GIS|제너럴밀스|필수소비재 (식품·생활)
@@ -4106,7 +4106,7 @@ HSY|허쉬|필수소비재 (식품·생활)
 HPE|HPE|IT 하드웨어·서비스
 HLT|힐튼|소비·모빌리티
 HD|홈디포|소비·모빌리티
-HONA|Honeywell Aerospace|방산
+HONA|하니웰에어로스페이스|방산
 HON|하니웰|산업재·운송
 HRL|Hormel Foods|필수소비재 (식품·생활)
 HST|Host Hotels & Resorts|부동산·리츠
@@ -4115,7 +4115,7 @@ HPQ|HP|IT 하드웨어·서비스
 HUBB|Hubbell Incorporated|산업재·운송
 HUM|휴매나|헬스케어
 HBAN|Huntington Bancshares|금융
-HII|Huntington Ingalls Industries|방산
+HII|헌팅턴잉걸스|방산
 IBM|IBM|IT 하드웨어·서비스
 IEX|IDEX Corporation|산업재·운송
 IDXX|Idexx Laboratories|헬스케어
@@ -4140,7 +4140,7 @@ JBL|Jabil|IT 하드웨어·서비스
 JKHY|Jack Henry & Associates|금융
 J|Jacobs Solutions|산업재·운송
 JNJ|존슨앤존슨|헬스케어
-JCI|Johnson Controls|산업재·운송
+JCI|존슨콘트롤즈|산업재·운송
 JPM|JP모건|금융
 KDP|큐리그닥터페퍼|필수소비재 (식품·생활)
 KEY|KeyCorp|금융
@@ -4161,7 +4161,7 @@ LEN|Lennar|소비·모빌리티
 LII|Lennox International|산업재·운송
 LLY|일라이릴리|헬스케어
 LIN|린데|소재·화학
-LYV|Live Nation Entertainment|통신·미디어
+LYV|라이브네이션|통신·미디어
 LMT|록히드마틴|방산
 L|Loews Corporation|금융
 LOW|로우스|소비·모빌리티
@@ -4172,7 +4172,7 @@ MTB|M&T Bank|금융
 MPC|마라톤페트롤리엄|에너지
 MAR|메리어트|소비·모빌리티
 MRSH|Marsh McLennan|금융
-MLM|Martin Marietta Materials|소재·화학
+MLM|마틴마리에타|소재·화학
 MRVL|마벨테크놀로지|반도체·AI
 MAS|Masco|산업재·운송
 MA|마스터카드|금융
@@ -4221,7 +4221,7 @@ ORLY|오라일리|소비·모빌리티
 OXY|옥시덴탈|에너지
 OKTA|옥타|소프트웨어·AI
 ODFL|Old Dominion|산업재·운송
-OMC|Omnicom Group|통신·미디어
+OMC|옴니콤|통신·미디어
 ON|온세미|반도체·AI
 OKE|Oneok|에너지
 ORCL|오라클|소프트웨어·AI
@@ -4230,7 +4230,7 @@ PCAR|Paccar|산업재·운송
 PKG|Packaging Corporation of America|소재·화학
 PLTR|팔란티어|소프트웨어·AI
 PANW|팔로알토네트웍스|사이버보안
-PH|Parker Hannifin|산업재·운송
+PH|파커하니핀|산업재·운송
 PAYX|Paychex|산업재·운송
 PYPL|페이팔|금융
 PNR|Pentair|산업재·운송
@@ -4250,7 +4250,7 @@ PLD|프롤로지스|부동산·리츠
 PRU|Prudential Financial|금융
 PTC|PTC Inc.|소프트웨어·AI
 PEG|Public Service Enterprise Group|전력·원전
-PSA|Public Storage|부동산·리츠
+PSA|퍼블릭스토리지|부동산·리츠
 PHM|PulteGroup|소비·모빌리티
 Q|Qnity Electronics|반도체·AI
 QCOM|퀄컴|반도체·AI
@@ -4276,15 +4276,15 @@ RCL|로열캐리비안|소비·모빌리티
 RTX|RTX|방산
 SPGI|S&P글로벌|금융
 CRM|세일즈포스|소프트웨어·AI
-SNDK|Sandisk|IT 하드웨어·서비스
+SNDK|샌디스크|IT 하드웨어·서비스
 SBAC|SBA Communications|부동산·리츠
 SLB|Schlumberger|에너지
 STX|씨게이트|IT 하드웨어·서비스
-SRE|Sempra|전력·원전
+SRE|셈프라|전력·원전
 NOW|서비스나우|소프트웨어·AI
 SN|샤크닌자|소비·모빌리티
 SHW|셔윈윌리엄스|소재·화학
-SPG|Simon Property Group|부동산·리츠
+SPG|사이먼프로퍼티|부동산·리츠
 SKYD|Skydance|통신·미디어
 SWKS|Skyworks Solutions|반도체·AI
 SJM|J.M. Smucker Company (The)|필수소비재 (식품·생활)
@@ -4315,13 +4315,13 @@ TER|Teradyne|반도체·AI
 TSLA|테슬라|소비·모빌리티
 TXN|텍사스인스트루먼트|반도체·AI
 TPL|Texas Pacific Land Corporation|에너지
-TXT|Textron|방산
+TXT|텍스트론|방산
 TMO|써모피셔|헬스케어
 TJX|TJX|소비·모빌리티
 TKO|TKO Group Holdings|통신·미디어
 TSCO|Tractor Supply|소비·모빌리티
-TT|Trane Technologies|산업재·운송
-TDG|TransDigm Group|방산
+TT|트레인테크놀로지스|산업재·운송
+TDG|트랜스다임|방산
 TRV|Travelers Companies (The)|금융
 TRMB|Trimble Inc.|소프트웨어·AI
 TFC|Truist Financial|금융
@@ -4352,7 +4352,7 @@ VICI|Vici Properties|부동산·리츠
 V|비자|금융
 VST|비스트라|전력·원전
 VMRK|Vivmark Residential|부동산·리츠
-VMC|Vulcan Materials Company|소재·화학
+VMC|벌컨머티리얼즈|소재·화학
 VYLR|Vylor|필수소비재 (식품·생활)
 WRB|W. R. Berkley Corporation|금융
 GWW|W. W. Grainger|산업재·운송
@@ -4363,12 +4363,12 @@ WM|웨이스트매니지먼트|산업재·운송
 WAT|Waters Corporation|헬스케어
 WEC|WEC Energy Group|전력·원전
 WFC|웰스파고|금융
-WELL|Welltower|부동산·리츠
+WELL|웰타워|부동산·리츠
 WST|West Pharmaceutical Services|헬스케어
 WDC|웨스턴디지털|IT 하드웨어·서비스
 WY|Weyerhaeuser|부동산·리츠
 WSM|Williams-Sonoma, Inc.|소비·모빌리티
-WMB|Williams Companies|에너지
+WMB|윌리엄스|에너지
 WTW|Willis Towers Watson|금융
 WDAY|워크데이|소프트웨어·AI
 WYNN|Wynn Resorts|소비·모빌리티
@@ -4462,12 +4462,26 @@ def kospi200_list():
     return d, f"코스피200 {len(d)}종목 (네이버 금융 · 자동 갱신)"
 
 
+SECTOR_TOP = 10        # 고르는 칸·바닥 흔적 찾기에서 섹터마다 보여 줄 최대 종목 수
+# 섹터 안에서 추가 종목을 고르는 순서 (대략 시가총액이 큰 순 · 직접 정리한 목록이라 순서는 손으로 바꿔도 됨)
+TOP_ORDER = (
+    "LRCX AMAT INTC KLAC TXN QCOM ADI APP INTU CDNS SNPS ADSK GEN HONA TDG AXON HII TXT SO DUK AEP SRE D BRK-B WFC MS C AXP ABT TMO ISRG AMGN GILD PFE "
+    "WMB KMI MPC PSX VLO MCD BKNG TJX LOW SBUX NKE NFLX TMUS DIS VZ T CMCSA TTWO CHTR LYV OMC FOXA CAT ETN DE UNP HON PH VRT TT JCI WM LIN NEM SHW FCX ECL APD CRH VMC MLM NUE "
+    "PG KO PM PEP MO MDLZ CL MNST TGT KMB CSCO IBM APH ANET DELL GLW WDC STX SNDK ACN WELL PLD EQIX AMT SPG DLR O PSA CBRE CCI ATO AWK "
+    "402340.KS 353200.KS 007660.KS 108320.KS 096770.KS 020150.KS 450080.KS 006110.KS 103140.KS 484870.KS 267250.KS 082740.KS 071970.KS 062040.KS 001440.KS 103590.KS 336260.KS 112610.KS 017390.KS "
+    "161390.KS 018880.KS 011210.KS 005850.KS 073240.KS 302440.KS 008930.KS 009420.KS 069620.KS 185750.KS 352820.KS 377300.KS 181710.KS 462870.KS 032830.KS 323410.KS 000810.KS 006800.KS 024110.KS "
+    "066570.KS 018260.KS 011070.KS 064400.KS 034220.KS 307950.KS 454910.KS 022100.KS 489790.KS 278470.KS 090430.KS 051900.KS 161890.KS 192820.KS 483650.KS 111770.KS 081660.KS 002790.KS 383220.KS "
+    "033780.KS 003230.KS 271560.KS 097950.KS 004370.KS 026960.KS 007310.KS 000080.KS 006040.KS 280360.KS 004170.KS 021240.KS 139480.KS 023530.KS 035250.KS 069960.KS 282330.KS 012750.KS 007070.KS 008770.KS "
+    "010950.KS 009830.KS 011790.KS 011780.KS 011170.KS 002380.KS 298050.KS 014680.KS 298020.KS 004000.KS 010130.KS 004020.KS 047050.KS 001430.KS 300720.KS 028260.KS 028050.KS 047040.KS 241560.KS 267270.KS 017800.KS 375500.KS 294870.KS "
+    "011200.KS 003490.KS 180640.KS 000120.KS 028670.KS 017670.KS 030200.KS 032640.KS 030000.KS 034730.KS 003550.KS 000150.KS 000880.KS 078930.KS 001040.KS 004990.KS 004800.KS 005440.KS 000240.KS "
+).split()
 WIDE_TICKERS = (set(_sp500_embedded()["ticker"]) | set(_kr_embedded()["ticker"])) - CORE_TICKERS
 
 
-def full_universe(market=None):
-    """종목 고르는 칸 전용 목록: 기본 목록(SCREEN_UNIVERSE)의 각 섹터 뒤에 코스피200·S&P500 종목을 이어 붙임.
-    전 종목을 훑는 스캔은 속도 때문에 SCREEN_UNIVERSE만 씀. 반환 모양은 SCREEN_UNIVERSE와 같음 (market을 주면 그 시장만)"""
+def full_universe(market=None, top=SECTOR_TOP):
+    """종목 고르는 칸 전용 목록: 기본 목록(SCREEN_UNIVERSE)의 각 섹터 뒤에 코스피200·S&P500 큰 회사를 이어 붙여 섹터당 최대 top개.
+    top=None이면 전부 (이름 검색용).
+    스윙 스캔은 속도 때문에 SCREEN_UNIVERSE만 씀. 반환 모양은 SCREEN_UNIVERSE와 같음 (market을 주면 그 시장만)"""
     out = {}
     for mk, groups in SCREEN_UNIVERSE.items():
         if market and mk != market:
@@ -4475,9 +4489,9 @@ def full_universe(market=None):
         g = {k: list(v) for k, v in groups.items()}
         fn = {UNI_MARKET["KR"]: kospi200_list, UNI_MARKET["US"]: sp500_list}.get(mk)
         if fn:
-            have = {t for v in g.values() for t, _ in v}
-            for t, n, sec in sorted(fn()[0].itertuples(index=False, name=None), key=lambda r: (not ("가" <= r[1][:1] <= "힣"), r[1])):
-                if t not in have:
+            have, rank = {t for v in g.values() for t, _ in v}, {t: i for i, t in enumerate(TOP_ORDER)}
+            for t, n, sec in sorted(fn()[0].itertuples(index=False, name=None), key=lambda r: (rank.get(r[0], 9999), r[1])):
+                if t not in have and (top is None or len(g.get(sec or "기타", [])) < top):
                     have.add(t)
                     g.setdefault(sec or "기타", []).append((t, n))
             etc = lambda k: (k.startswith("ETF"), k == "기타")  # noqa: E731
@@ -7097,7 +7111,7 @@ def _lt_resolve(q):
     if _re.fullmatch(r"\d{6}", q):                                   # 국내 종목코드
         return [q + ".KS"], f"{q} → {q}.KS (코스닥이면 {q}.KQ로 입력)"
     names = {}
-    for g in full_universe().values():
+    for g in full_universe(top=None).values():
         for items in g.values():
             for t, n in items:
                 names.setdefault(t, n)
@@ -7123,7 +7137,7 @@ def _lt_resolve(q):
 
 def _lt_hint(tk):
     """앱 종목 목록의 섹터 이름 (유형 자동 추정 단서)"""
-    for mk, g in full_universe().items():
+    for mk, g in full_universe(top=None).items():
         for sec, items in g.items():
             if any(t == tk for t, _ in items):
                 return sec
@@ -7491,9 +7505,9 @@ def _lt_fetch_px(ticker, ver=""):
 
 
 def _lt_universe():
-    """바닥 흔적을 훑을 개별주 목록 (국내·미국, ETF·코인 제외) → ((티커, 이름, 섹터, 시장), ...)"""
+    """바닥 흔적을 훑을 개별주 목록 (국내·미국, ETF·코인 제외) → ((티커, 이름, 섹터, 시장), ...). 종목 고르는 칸과 같은 목록"""
     out = []
-    for mk, g in SCREEN_UNIVERSE.items():
+    for mk, g in full_universe().items():
         if not mk.startswith(("🇰🇷", "🇺🇸")):
             continue
         for sec, items in g.items():
@@ -7553,14 +7567,21 @@ def render_today_bottom():
     st.divider()
     st.markdown("#### 📉 차트 바닥 흔적이 가장 좋은 종목 (참고)")
     uni = _lt_universe()
-    st.caption(f"국내·미국 개별주 {len(uni)}개를 🌱 장기 투자 탭과 같은 기준으로 훑어서, 바닥 흔적 ✅가 가장 많은 종목만 골라요. "
+    st.caption(f"국내·미국 개별주 {len(uni)}개(섹터마다 최대 {SECTOR_TOP}개)를 🌱 장기 투자 탭과 같은 기준으로 훑어서, 바닥 흔적 ✅가 가장 많은 종목만 골라요. "
                "오늘의 매수 신호와는 별개예요 · 큰 하락이 없거나 이미 바닥에서 크게 오른 종목은 빼요.")
-    if st.button("🔎 바닥 흔적 좋은 종목 찾기", key="today_bottom_btn", help="처음엔 1~3분, 이후 6시간은 저장된 결과를 써요."):
+    if st.button("🔎 바닥 흔적 좋은 종목 찾기", key="today_bottom_btn", help="한 번 훑은 결과는 6시간 동안 저장해 두고 써요."):
         st.session_state["today_bottom_on"] = True
     if not st.session_state.get("today_bottom_on"):
         return
-    with st.spinner(f"{len(uni)}종목 6년 차트 받아서 분석 중... (처음 한 번은 몇 분 걸려요)"):
-        rows, fails = _lt_bottom_rank(uni, LT.VERSION)
+    rows, fails, step = [], 0, 40
+    bar = st.progress(0.0, text="차트 받아서 분석 준비 중...")
+    for i in range(0, len(uni), step):                             # 40종목씩 나눠 저장 → 중간에 끊겨도 이어서 진행
+        r_, f_ = _lt_bottom_rank(uni[i:i + step], LT.VERSION)
+        rows += r_
+        fails += f_
+        done = min(i + step, len(uni))
+        bar.progress(done / len(uni), text=f"6년 차트 분석 중... {done}/{len(uni)}종목")
+    bar.empty()
     cand = [r for r in rows if not r["_skip"]]
     if not cand:
         st.info("지금은 큰 하락 뒤 바닥 흔적이 보이는 종목이 없어요.")
@@ -7632,7 +7653,7 @@ def render_longterm():
                 items = uni_[sec]
                 nm_ = dict(items)
                 tk = pick_stock(f"🏢 {sec} 종목", [t for t, _ in items], key=f"lt_list_{mk}_{sec}", fmt=lambda t: f"{nm_.get(t, t)} ({t.replace('.KS', '')})")
-                st.caption((kospi200_list() if mk.startswith("🇰🇷") else sp500_list())[1] + " 기준")
+                st.caption(f"섹터마다 큰 회사 위주로 최대 {SECTOR_TOP}개만 보여요 · 나머지 코스피200·S&P500 종목은 위의 '직접 입력'에 이름을 쓰면 나와요")
         else:
             q = st.text_input("티커 또는 종목 이름 (예: NET, 클라우드플레어, 005930)", value=st.session_state.get("lt_tk", ""), key="lt_tk")
             cand, why = _lt_resolve(q)
