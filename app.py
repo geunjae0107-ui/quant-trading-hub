@@ -1537,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v2.3.0 (2026-12-21 · 🌱 가치 점수 v2.7: 최신 실적 점검·업종별 ROE·부채·현금흐름 점검·불일치 지표 상한·등급 문구 개선 · 미완성 주봉·월봉 제외 · 💵 금리 자료 대체 연결 · 📉 바닥 분석 한 줄 요약)"
+APP_VERSION = "v2.4.1 (2026-12-22 · 🌱 장기 투자에 코스피200 전체·S&P500 전체 종목 검색 추가 · 장 마감 후 당일 봉 반영(스윙 탭과 기준 통일) · 가치 점수 v2.7 · 금리 자료 대체 연결)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -3830,6 +3830,595 @@ EXPANDED = load_expanded_universe(SCREEN_UNIVERSE)
 TICKER_SECTOR = {str(t).upper(): sec for groups in SCREEN_UNIVERSE.values() for sec, items in groups.items() for t, _ in items}
 
 
+
+# ==========================================
+# 🌐 장기 투자 탭용 넓은 종목 목록 — S&P500 전체 · 코스피200 전체 (스윙 스캔에는 넣지 않음: 화면 속도 유지)
+#   S&P500: GitHub datasets(위키백과 기준, 수시 갱신)에서 7일마다 새로 받고, 실패하면 앱 내장 목록(2026-12-04 편입분까지) 사용
+#   코스피200: 네이버 금융 '코스피200 편입종목' 페이지에서 7일마다 받음, 실패하면 앱 기본 국내 목록만
+# ==========================================
+SP500_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
+KOSPI200_URL = "https://finance.naver.com/sise/entryJongmok.naver?type=KPI200&page={p}"
+GICS_KO = {"Information Technology": "정보기술", "Health Care": "헬스케어", "Financials": "금융", "Consumer Discretionary": "임의소비재",
+           "Consumer Staples": "필수소비재", "Industrials": "산업재", "Energy": "에너지", "Utilities": "유틸리티", "Materials": "소재",
+           "Real Estate": "부동산", "Communication Services": "커뮤니케이션"}
+SP500_EMBED = """MMM|3M|산업재
+AOS|A. O. Smith|산업재
+ABT|애보트|헬스케어
+ABBV|애브비|헬스케어
+ACN|액센츄어|정보기술
+ADBE|어도비|정보기술
+AMD|AMD|정보기술
+AFL|Aflac|금융
+A|Agilent Technologies|헬스케어
+APD|Air Products|소재
+ABNB|에어비앤비|임의소비재
+AKAM|Akamai Technologies|정보기술
+ALB|Albemarle Corporation|소재
+ARE|Alexandria Real Estate Equities|부동산
+ALGN|Align Technology|헬스케어
+ALLE|Allegion|산업재
+LNT|Alliant Energy|유틸리티
+ALL|Allstate|금융
+GOOGL|알파벳 A|커뮤니케이션
+GOOG|Alphabet Inc. (Class C)|커뮤니케이션
+MO|알트리아|필수소비재
+AMZN|아마존|임의소비재
+AMCR|Amcor|소재
+AEE|Ameren|유틸리티
+AEP|아메리칸일렉트릭파워|유틸리티
+AXP|아메리칸익스프레스|금융
+AIG|AIG|금융
+AMT|아메리칸타워|부동산
+AWK|American Water Works|유틸리티
+AMP|Ameriprise Financial|금융
+AME|Ametek|산업재
+AMGN|암젠|헬스케어
+APH|Amphenol|정보기술
+ADI|아날로그디바이스|정보기술
+AON|Aon plc|금융
+APA|APA Corporation|에너지
+APO|아폴로|금융
+AAPL|애플|정보기술
+AMAT|어플라이드머티어리얼즈|정보기술
+APP|앱러빈|커뮤니케이션
+APTV|Aptiv|임의소비재
+ACGL|Arch Capital Group|금융
+ADM|Archer Daniels Midland|필수소비재
+ARES|Ares Management|금융
+ANET|아리스타네트웍스|정보기술
+AJG|Arthur J. Gallagher & Co.|금융
+AIZ|Assurant|금융
+T|AT&T|커뮤니케이션
+ATO|Atmos Energy|유틸리티
+ADSK|오토데스크|정보기술
+ADP|ADP|산업재
+AZO|오토존|임의소비재
+AVY|Avery Dennison|소재
+AXON|액손|산업재
+BKR|Baker Hughes|에너지
+BALL|Ball Corporation|소재
+BAC|뱅크오브아메리카|금융
+BAX|Baxter International|헬스케어
+BDX|Becton Dickinson|헬스케어
+BRK-B|버크셔해서웨이 B|금융
+BBY|베스트바이|임의소비재
+BIIB|바이오젠|헬스케어
+BLK|블랙록|금융
+BX|블랙스톤|금융
+XYZ|Block, Inc.|금융
+BE|블룸에너지|산업재
+BNY|BNY Mellon|금융
+BA|보잉|산업재
+BKNG|부킹홀딩스|임의소비재
+BSX|보스턴사이언티픽|헬스케어
+BMY|브리스톨마이어스스퀴브|헬스케어
+AVGO|브로드컴|정보기술
+BR|Broadridge Financial Solutions|산업재
+BRO|Brown & Brown|금융
+BF-B|Brown–Forman|필수소비재
+BG|Bunge Global|필수소비재
+BXP|BXP, Inc.|부동산
+CHRW|C.H. Robinson|산업재
+CDNS|케이던스|정보기술
+CPT|Camden Property Trust|부동산
+COF|캐피털원|금융
+CAH|Cardinal Health|헬스케어
+CCL|카니발|임의소비재
+CARR|Carrier Global|산업재
+CVNA|Carvana|임의소비재
+CASY|Casey's|필수소비재
+CAT|캐터필러|산업재
+CBOE|Cboe Global Markets|금융
+CBRE|CBRE Group|부동산
+CDW|CDW Corporation|정보기술
+COR|Cencora|헬스케어
+CNC|Centene Corporation|헬스케어
+CNP|CenterPoint Energy|유틸리티
+CF|CF Industries|소재
+CRL|Charles River Laboratories|헬스케어
+SCHW|찰스슈왑|금융
+CHTR|Charter Communications|커뮤니케이션
+CVX|쉐브론|에너지
+CMG|치폴레|임의소비재
+CB|처브|금융
+CHD|Church & Dwight|필수소비재
+CIEN|Ciena|정보기술
+CI|시그나|헬스케어
+CINF|Cincinnati Financial|금융
+CTAS|Cintas|산업재
+CSCO|시스코|정보기술
+C|씨티그룹|금융
+CFG|Citizens Financial Group|금융
+CLX|클로락스|필수소비재
+CME|CME그룹|금융
+CMS|CMS Energy|유틸리티
+KO|코카콜라|필수소비재
+CTSH|Cognizant|정보기술
+COHR|Coherent Corp.|정보기술
+COIN|코인베이스|금융
+CL|콜게이트|필수소비재
+CMCSA|컴캐스트|커뮤니케이션
+FIX|Comfort Systems USA|산업재
+COP|ConocoPhillips|에너지
+ED|Consolidated Edison|유틸리티
+STZ|컨스텔레이션브랜즈|필수소비재
+CEG|컨스텔레이션에너지|유틸리티
+COO|Cooper Companies (The)|헬스케어
+CPRT|Copart|산업재
+GLW|코닝|정보기술
+CPAY|Corpay|금융
+CSGP|CoStar Group|부동산
+COST|코스트코|필수소비재
+CRH|CRH plc|소재
+CRWD|크라우드스트라이크|정보기술
+CCI|Crown Castle|부동산
+CSX|CSX|산업재
+CMI|Cummins|산업재
+CVS|CVS헬스|헬스케어
+DHR|다나허|헬스케어
+DRI|Darden Restaurants|임의소비재
+DDOG|데이터독|정보기술
+DVA|DaVita|헬스케어
+DECK|Deckers Brands|임의소비재
+DE|디어|산업재
+DELL|델|정보기술
+DAL|델타항공|산업재
+DVN|Devon Energy|에너지
+DXCM|덱스컴|헬스케어
+FANG|Diamondback Energy|에너지
+DLR|디지털리얼티|부동산
+DG|달러제너럴|필수소비재
+DLTR|Dollar Tree|필수소비재
+D|도미니언에너지|유틸리티
+DPZ|도미노피자|임의소비재
+DASH|도어대시|임의소비재
+DOV|Dover Corporation|산업재
+DOW|다우|소재
+DHI|D. R. Horton|임의소비재
+DTE|DTE Energy|유틸리티
+DUK|듀크에너지|유틸리티
+DD|듀폰|산업재
+ETN|이튼|산업재
+EBAY|이베이|임의소비재
+ECHO|EchoStar|커뮤니케이션
+ECL|에코랩|소재
+EIX|Edison International|유틸리티
+EW|Edwards Lifesciences|헬스케어
+ELV|엘레반스헬스|헬스케어
+EME|Emcor|산업재
+EMR|에머슨|산업재
+ETR|Entergy|유틸리티
+EOG|EOG Resources|에너지
+EQT|EQT Corporation|에너지
+EFX|Equifax|산업재
+EQIX|에퀴닉스|부동산
+ERIE|Erie Indemnity|금융
+ESS|Essex Property Trust|부동산
+EL|에스티로더|필수소비재
+EG|Everest Group|금융
+EVRG|Evergy|유틸리티
+P|Everpure|정보기술
+ES|Eversource Energy|유틸리티
+EXC|엑셀론|유틸리티
+EXE|Expand Energy|에너지
+EXPE|Expedia Group|임의소비재
+EXPD|Expeditors International|산업재
+EXR|Extra Space Storage|부동산
+XOM|엑슨모빌|에너지
+FFIV|F5, Inc.|정보기술
+FDS|FactSet|금융
+FICO|Fair Isaac|정보기술
+FAST|Fastenal|산업재
+FRT|Federal Realty Investment Trust|부동산
+FDX|페덱스|산업재
+FDXF|FedEx Freight|산업재
+FERG|Ferguson Enterprises|산업재
+FIS|Fidelity National Information Services|금융
+FITB|Fifth Third Bancorp|금융
+FSLR|퍼스트솔라|정보기술
+FE|FirstEnergy|유틸리티
+FISV|Fiserv|금융
+FLEX|Flex Ltd.|정보기술
+F|포드|임의소비재
+FTNT|포티넷|정보기술
+FTV|Fortive|산업재
+FOXA|Fox Corporation (Class A)|커뮤니케이션
+FOX|Fox Corporation (Class B)|커뮤니케이션
+BEN|Franklin Resources|금융
+FCX|프리포트맥모란|소재
+GRMN|Garmin|임의소비재
+IT|Gartner|정보기술
+GE|GE에어로스페이스|산업재
+GEHC|GE HealthCare|헬스케어
+GEV|GE버노바|산업재
+GEN|Gen Digital|정보기술
+GNRC|Generac|산업재
+GD|제너럴다이내믹스|산업재
+GIS|제너럴밀스|필수소비재
+GM|제너럴모터스|임의소비재
+GPC|Genuine Parts Company|임의소비재
+GILD|길리어드|헬스케어
+GPN|Global Payments|금융
+GL|Globe Life|금융
+GDDY|GoDaddy|정보기술
+GS|골드만삭스|금융
+HAL|할리버튼|에너지
+HIG|Hartford (The)|금융
+HAS|Hasbro|임의소비재
+HCA|HCA헬스케어|헬스케어
+DOC|Healthpeak Properties|부동산
+HSIC|Henry Schein|헬스케어
+HSY|허쉬|필수소비재
+HPE|HPE|정보기술
+HLT|힐튼|임의소비재
+HD|홈디포|임의소비재
+HONA|Honeywell Aerospace|산업재
+HON|하니웰|산업재
+HRL|Hormel Foods|필수소비재
+HST|Host Hotels & Resorts|부동산
+HWM|Howmet Aerospace|산업재
+HPQ|HP|정보기술
+HUBB|Hubbell Incorporated|산업재
+HUM|휴매나|헬스케어
+HBAN|Huntington Bancshares|금융
+HII|Huntington Ingalls Industries|산업재
+IBM|IBM|정보기술
+IEX|IDEX Corporation|산업재
+IDXX|Idexx Laboratories|헬스케어
+ITW|일리노이툴웍스|산업재
+ILMN|일루미나|헬스케어
+INCY|Incyte|헬스케어
+IR|Ingersoll Rand|산업재
+PODD|Insulet Corporation|헬스케어
+INTC|인텔|정보기술
+IBKR|Interactive Brokers|금융
+ICE|Intercontinental Exchange|금융
+IFF|International Flavors & Fragrances|소재
+IP|International Paper|소재
+INTU|인튜이트|정보기술
+ISRG|인튜이티브서지컬|헬스케어
+IVZ|Invesco|금융
+INVH|Invitation Homes|부동산
+IQV|IQVIA|헬스케어
+IRM|Iron Mountain|부동산
+JBHT|J.B. Hunt|산업재
+JBL|Jabil|정보기술
+JKHY|Jack Henry & Associates|금융
+J|Jacobs Solutions|산업재
+JNJ|존슨앤존슨|헬스케어
+JCI|Johnson Controls|산업재
+JPM|JP모건|금융
+KDP|큐리그닥터페퍼|필수소비재
+KEY|KeyCorp|금융
+KEYS|Keysight Technologies|정보기술
+KMB|킴벌리클라크|필수소비재
+KIM|Kimco Realty|부동산
+KMI|킨더모건|에너지
+KKR|KKR|금융
+KLAC|KLA|정보기술
+KHC|크래프트하인즈|필수소비재
+KR|크로거|필수소비재
+LHX|L3Harris|산업재
+LH|Labcorp|헬스케어
+LRCX|램리서치|정보기술
+LVS|라스베이거스샌즈|임의소비재
+LDOS|Leidos|산업재
+LEN|Lennar|임의소비재
+LII|Lennox International|산업재
+LLY|일라이릴리|헬스케어
+LIN|린데|소재
+LYV|Live Nation Entertainment|커뮤니케이션
+LMT|록히드마틴|산업재
+L|Loews Corporation|금융
+LOW|로우스|임의소비재
+LULU|룰루레몬|임의소비재
+LITE|Lumentum|정보기술
+LYB|LyondellBasell|소재
+MTB|M&T Bank|금융
+MPC|마라톤페트롤리엄|에너지
+MAR|메리어트|임의소비재
+MRSH|Marsh McLennan|금융
+MLM|Martin Marietta Materials|소재
+MRVL|마벨테크놀로지|정보기술
+MAS|Masco|산업재
+MA|마스터카드|금융
+MKC|McCormick & Company|필수소비재
+MCD|맥도날드|임의소비재
+MCK|맥케슨|헬스케어
+MDT|메드트로닉|헬스케어
+MRK|머크|헬스케어
+META|메타|커뮤니케이션
+MET|메트라이프|금융
+MTD|Mettler Toledo|헬스케어
+MGM|MGM Resorts|임의소비재
+MCHP|마이크로칩|정보기술
+MU|마이크론|정보기술
+MSFT|마이크로소프트|정보기술
+MAA|Mid-America Apartment Communities|부동산
+MRNA|모더나|헬스케어
+MDLZ|몬델리즈|필수소비재
+MPWR|Monolithic Power Systems|정보기술
+MNST|몬스터베버리지|필수소비재
+MCO|무디스|금융
+MS|모건스탠리|금융
+MOS|Mosaic Company (The)|소재
+MSI|Motorola Solutions|정보기술
+MSCI|MSCI|금융
+NDAQ|Nasdaq, Inc.|금융
+NTAP|NetApp|정보기술
+NFLX|넷플릭스|커뮤니케이션
+NEM|뉴몬트|소재
+NWSA|News Corp (Class A)|커뮤니케이션
+NWS|News Corp (Class B)|커뮤니케이션
+NEE|넥스트에라에너지|유틸리티
+NKE|나이키|임의소비재
+NI|NiSource|유틸리티
+NDSN|Nordson Corporation|산업재
+NSC|노퍽서던|산업재
+NTRS|Northern Trust|금융
+NOC|노스롭그루먼|산업재
+NCLH|Norwegian Cruise Line Holdings|임의소비재
+NRG|NRG에너지|유틸리티
+NUE|뉴코어|소재
+NVDA|엔비디아|정보기술
+NVR|NVR, Inc.|임의소비재
+NXPI|NXP반도체|정보기술
+ORLY|오라일리|임의소비재
+OXY|옥시덴탈|에너지
+OKTA|옥타|정보기술
+ODFL|Old Dominion|산업재
+OMC|Omnicom Group|커뮤니케이션
+ON|온세미|정보기술
+OKE|Oneok|에너지
+ORCL|오라클|정보기술
+OTIS|Otis Worldwide|산업재
+PCAR|Paccar|산업재
+PKG|Packaging Corporation of America|소재
+PLTR|팔란티어|정보기술
+PANW|팔로알토네트웍스|정보기술
+PH|Parker Hannifin|산업재
+PAYX|Paychex|산업재
+PYPL|페이팔|금융
+PNR|Pentair|산업재
+PEP|펩시코|필수소비재
+PFE|화이자|헬스케어
+PCG|PG&E|유틸리티
+PM|필립모리스|필수소비재
+PSX|필립스66|에너지
+PNW|Pinnacle West Capital|유틸리티
+PNC|PNC|금융
+PPG|PPG Industries|소재
+PPL|PPL Corporation|유틸리티
+PFG|Principal Financial Group|금융
+PG|P&G|필수소비재
+PGR|프로그레시브|금융
+PLD|프롤로지스|부동산
+PRU|Prudential Financial|금융
+PTC|PTC Inc.|정보기술
+PEG|Public Service Enterprise Group|유틸리티
+PSA|Public Storage|부동산
+PHM|PulteGroup|임의소비재
+Q|Qnity Electronics|정보기술
+QCOM|퀄컴|정보기술
+PWR|콴타서비스|산업재
+DGX|Quest Diagnostics|헬스케어
+RL|Ralph Lauren Corporation|임의소비재
+RJF|Raymond James Financial|금융
+RDDT|Reddit|커뮤니케이션
+O|리얼티인컴|부동산
+REG|Regency Centers|부동산
+REGN|리제네론|헬스케어
+RF|Regions Financial Corporation|금융
+RSG|Republic Services|산업재
+RMD|ResMed|헬스케어
+RVTY|Revvity|헬스케어
+HOOD|로빈후드|금융
+RKT|로켓컴퍼니즈|금융
+ROK|Rockwell Automation|산업재
+ROL|Rollins, Inc.|산업재
+ROP|Roper Technologies|정보기술
+ROST|로스스토어|임의소비재
+RCL|로열캐리비안|임의소비재
+RTX|RTX|산업재
+SPGI|S&P글로벌|금융
+CRM|세일즈포스|정보기술
+SNDK|Sandisk|정보기술
+SBAC|SBA Communications|부동산
+SLB|Schlumberger|에너지
+STX|씨게이트|정보기술
+SRE|Sempra|유틸리티
+NOW|서비스나우|정보기술
+SN|샤크닌자|임의소비재
+SHW|셔윈윌리엄스|소재
+SPG|Simon Property Group|부동산
+SKYD|Skydance|커뮤니케이션
+SWKS|Skyworks Solutions|정보기술
+SJM|J.M. Smucker Company (The)|필수소비재
+SW|Smurfit Westrock|소재
+SNA|Snap-on|산업재
+SOLV|Solventum|헬스케어
+SO|서던컴퍼니|유틸리티
+LUV|사우스웨스트항공|산업재
+SWK|Stanley Black & Decker|산업재
+SBUX|스타벅스|임의소비재
+STT|State Street Corporation|금융
+STLD|Steel Dynamics|소재
+STE|Steris|헬스케어
+SYK|스트라이커|헬스케어
+SMCI|슈퍼마이크로컴퓨터|정보기술
+SYF|Synchrony Financial|금융
+SNPS|시놉시스|정보기술
+SYY|Sysco|필수소비재
+TMUS|T모바일|커뮤니케이션
+TROW|T. Rowe Price|금융
+TTWO|테이크투|커뮤니케이션
+TPR|Tapestry, Inc.|임의소비재
+TRGP|Targa Resources|에너지
+TGT|타깃|필수소비재
+TEL|TE Connectivity|정보기술
+TDY|Teledyne Technologies|정보기술
+TER|Teradyne|정보기술
+TSLA|테슬라|임의소비재
+TXN|텍사스인스트루먼트|정보기술
+TPL|Texas Pacific Land Corporation|에너지
+TXT|Textron|산업재
+TMO|써모피셔|헬스케어
+TJX|TJX|임의소비재
+TKO|TKO Group Holdings|커뮤니케이션
+TSCO|Tractor Supply|임의소비재
+TT|Trane Technologies|산업재
+TDG|TransDigm Group|산업재
+TRV|Travelers Companies (The)|금융
+TRMB|Trimble Inc.|정보기술
+TFC|Truist Financial|금융
+TWLO|트윌리오|정보기술
+TYL|Tyler Technologies|정보기술
+TSN|Tyson Foods|필수소비재
+USB|US뱅코프|금융
+UBER|우버|산업재
+UDR|UDR, Inc.|부동산
+ULTA|Ulta Beauty|임의소비재
+UNP|유니온퍼시픽|산업재
+UAL|유나이티드항공|산업재
+UPS|UPS|산업재
+URI|United Rentals|산업재
+UNH|유나이티드헬스|헬스케어
+UHS|Universal Health Services|헬스케어
+VLO|발레로|에너지
+VEEV|Veeva Systems|헬스케어
+VTR|Ventas|부동산
+VLTO|Veralto|산업재
+VRSN|Verisign|정보기술
+VRSK|Verisk Analytics|산업재
+VZ|버라이즌|커뮤니케이션
+VRTX|버텍스|헬스케어
+VRT|버티브|산업재
+VTRS|Viatris|헬스케어
+VICI|Vici Properties|부동산
+V|비자|금융
+VST|비스트라|유틸리티
+VMRK|Vivmark Residential|부동산
+VMC|Vulcan Materials Company|소재
+VYLR|Vylor|필수소비재
+WRB|W. R. Berkley Corporation|금융
+GWW|W. W. Grainger|산업재
+WAB|Wabtec|산업재
+WMT|월마트|필수소비재
+DIS|디즈니|커뮤니케이션
+WM|웨이스트매니지먼트|산업재
+WAT|Waters Corporation|헬스케어
+WEC|WEC Energy Group|유틸리티
+WFC|웰스파고|금융
+WELL|Welltower|부동산
+WST|West Pharmaceutical Services|헬스케어
+WDC|웨스턴디지털|정보기술
+WY|Weyerhaeuser|부동산
+WSM|Williams-Sonoma, Inc.|임의소비재
+WMB|Williams Companies|에너지
+WTW|Willis Towers Watson|금융
+WDAY|워크데이|정보기술
+WYNN|Wynn Resorts|임의소비재
+XEL|Xcel Energy|유틸리티
+XYL|Xylem Inc.|산업재
+YUM|얌브랜즈|임의소비재
+ZBRA|Zebra Technologies|정보기술
+ZBH|Zimmer Biomet|헬스케어
+ZTS|조에티스|헬스케어"""
+
+
+def _sp500_embedded():
+    rows = [ln.split("|") for ln in SP500_EMBED.strip().splitlines() if ln.count("|") == 2]
+    return pd.DataFrame(rows, columns=["ticker", "name", "sector"])
+
+
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
+def _sp500_remote():
+    """성공했을 때만 캐시 (실패는 예외)"""
+    from io import StringIO
+    r = requests.get(SP500_URL, timeout=(6, 20))
+    r.raise_for_status()
+    d = pd.read_csv(StringIO(r.text))
+    if len(d) < 450 or "Symbol" not in d:
+        raise ValueError("S&P500 목록 이상")
+    return d[["Symbol", "Security", "GICS Sector"]]
+
+
+def sp500_list():
+    """(DataFrame[ticker,name,sector], 출처 설명). 이름은 아는 종목만 한글(앱 내장 목록 기준)"""
+    emb = _sp500_embedded()
+    ko = dict(zip(emb["ticker"], emb["name"]))
+    try:
+        d = _sp500_remote()
+        out = pd.DataFrame({"ticker": d["Symbol"].astype(str).str.strip().str.replace(".", "-", regex=False),
+                            "name": d["Security"].astype(str).str.strip(),
+                            "sector": d["GICS Sector"].map(GICS_KO).fillna(d["GICS Sector"])})
+        out["name"] = [ko.get(t, n) if any("가" <= ch <= "힣" for ch in ko.get(t, "")) else n for t, n in zip(out["ticker"], out["name"])]
+        return out.drop_duplicates("ticker").reset_index(drop=True), f"S&P500 {len(out)}종목 · GitHub datasets(위키백과 기준) 최신 목록"
+    except Exception:
+        return emb, f"S&P500 {len(emb)}종목 · 앱 내장 목록 (2026-12-04 편입분까지)"
+
+
+@st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
+def _kospi200_remote():
+    """네이버 금융 코스피200 편입종목 (페이지당 10종목). 150종목 미만이면 실패로 보고 캐시 안 함"""
+    import re as _re
+    hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+           "Referer": "https://finance.naver.com/sise/sise_index.naver?code=KPI200"}
+    seen, rows = set(), []
+    for p in range(1, 26):
+        r = requests.get(KOSPI200_URL.format(p=p), timeout=(6, 15), headers=hdr)
+        r.raise_for_status()
+        html = r.content.decode("euc-kr", errors="ignore")
+        new = 0
+        for code, name in _re.findall(r'/item/main\.na(?:ver|hn)\?code=(\d{6})[^>]*>\s*([^<]+?)\s*</a>', html):
+            if code not in seen:
+                seen.add(code)
+                import html as _html
+                rows.append((code + ".KS", _html.unescape(name.strip())))
+                new += 1
+        if new == 0:
+            break
+    if len(rows) < 150:
+        raise ValueError(f"코스피200 목록 {len(rows)}개뿐")
+    return pd.DataFrame(rows, columns=["ticker", "name"])
+
+
+def kospi200_list():
+    """(DataFrame[ticker,name,sector], 출처 설명). 섹터는 앱 기본 목록에 있는 종목만 표시"""
+    sec = {t: s for s, items in SCREEN_UNIVERSE.get("🇰🇷 국내 (KOSPI)", {}).items() for t, _ in items}
+    try:
+        d = _kospi200_remote().copy()
+        d["sector"] = d["ticker"].map(sec).fillna("")
+        return d, f"코스피200 {len(d)}종목 · 네이버 금융 편입종목 (7일마다 갱신)"
+    except Exception:
+        rows = [(t, n, s) for s, items in SCREEN_UNIVERSE.get("🇰🇷 국내 (KOSPI)", {}).items() for t, n in items]
+        return (pd.DataFrame(rows, columns=["ticker", "name", "sector"]),
+                "⚠️ 코스피200 목록을 불러오지 못해 앱 기본 국내 목록만 보여요 (네이버 금융 연결 실패 · 잠시 뒤 다시 시도)")
+
+
+LT_BIG = {"🇰🇷 코스피200 전체": "KR", "🇺🇸 S&P500 전체": "US"}
+
+
 VALID_MIN_BARS = 250   # 백테스트 검증 범위: 일봉 약 1년(250~260개) 이상 쌓인 종목만 시험함
 
 
@@ -5485,7 +6074,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-VERSION = "v2.7 (2026-12-21) · 최신 실적 점검 · 업종별 ROE · 부채·현금흐름 점검 · 불일치 지표 상한"
+VERSION = "v2.7.1 (2026-12-22) · 장 마감 후 당일 봉 포함 · 최신 실적 점검 · 업종별 ROE · 부채·현금흐름 점검 · 불일치 지표 상한"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(HERE, "longterm_config.json")
 WATCH_FILE = os.path.join(HERE, "watchlist.csv")
@@ -6282,12 +6871,20 @@ def analyze_tf(daily, key, crypto=False, today=None):
 
 
 def _drop_today(daily, ticker):
-    """차트 해석은 '전일 봉'까지만: 거래소 현지 날짜로 오늘 날짜인 봉(장중 미완성일 수 있음)은 뺌"""
+    """차트 해석은 '마감된 봉'까지만: 거래소 현지 날짜로 오늘 봉은 장이 끝나기 전(마감 + 20분)까지만 뺌.
+    (스윙 탭과 같은 기준 — 미국장은 뉴욕 16:00, 국내는 15:30, 코인은 UTC 0시 마감)"""
     tk = str(ticker or "").upper()
-    tz = "Asia/Seoul" if tk.endswith((".KS", ".KQ")) else "UTC" if (tk.endswith(("-USD", "-KRW")) or "/" in tk) else "America/New_York"
-    # 코인 일봉은 UTC 0시(한국 오전 9시) 마감
-    today = pd.Timestamp.now(tz=tz).normalize().tz_localize(None)
-    return daily[daily.index.normalize() < today]
+    if tk.endswith((".KS", ".KQ")):
+        tz, close_h, close_m = "Asia/Seoul", 15, 30
+    elif tk.endswith(("-USD", "-KRW")) or "/" in tk:
+        tz, close_h, close_m = "UTC", 24, 0           # 코인 일봉은 UTC 0시(한국 오전 9시) 마감 → 오늘 봉은 항상 진행 중
+    else:
+        tz, close_h, close_m = "America/New_York", 16, 0
+    now = pd.Timestamp.now(tz=tz)
+    today = now.normalize()
+    closed = now >= today + pd.Timedelta(hours=close_h, minutes=close_m + 20)
+    cut = today.tz_localize(None) + (pd.Timedelta(days=1) if closed else pd.Timedelta(0))
+    return daily[daily.index.normalize() < cut]
 
 
 def peak_info(raw):
@@ -6430,6 +7027,13 @@ def _lt_resolve(q):
         for items in g.values():
             for t, n in items:
                 names.setdefault(t, n)
+    for fn in ("sp500_list", "kospi200_list"):                       # S&P500 · 코스피200 이름도 검색 (실패해도 무시)
+        try:
+            d_, _src = globals()[fn]()
+            for t, n in zip(d_["ticker"], d_["name"]):
+                names.setdefault(t, n)
+        except Exception:
+            pass
     key = lambda x: _re.sub(r"[\s·.\-()]", "", str(x)).lower()  # noqa: E731
     k = key(q)
     exact = [t for t, n in names.items() if key(n) == k]
@@ -6769,7 +7373,7 @@ def _lt_bottom(LT, raw, r, crypto=False):
         pass
     if ba.get("asof") is not None:
         pt = [ba["tf"][k]["name"] for k in ("W", "M") if ba["tf"][k].get("ok") and ba["tf"][k].get("partial")]
-        st.caption(f"🕒 차트 해석 기준: {pd.Timestamp(ba['asof']):%Y-%m-%d} 봉까지 (오늘 봉은 장중 미완성일 수 있어 빼고 전일 봉까지만 봐요)"
+        st.caption(f"🕒 차트 해석 기준: {pd.Timestamp(ba['asof']):%Y-%m-%d} 봉까지 (장이 아직 안 끝났으면 오늘 봉은 빼고, 끝났으면 오늘 봉까지 봐요 — 스윙 탭과 같은 기준)"
                    + (f" · {'·'.join(pt)}은 이번 기간이 아직 안 끝나 마지막 미완성 봉을 빼고 봐요" if pt else ""))
     v = r["verdict"] if r else "⚪"
     if ba["buy"]:
@@ -6902,7 +7506,7 @@ def render_today_bottom():
     df = pd.DataFrame(top).drop(columns=["_lvl", "_skip"])
     st.dataframe(df, hide_index=True, use_container_width=True)
     st.caption("✅ 개수 = 흔적 7개 × (일봉 + 주봉) 중 ✅인 칸 수 (최대 14) · 흔적 칸은 '일봉/주봉' 순서 · 같은 개수면 바닥 단계가 높은 순 · "
-               "전일 봉까지만 해석 (오늘 봉 제외) · "
+               "마감된 봉까지만 해석 (장 중이면 오늘 봉 제외) · "
                f"분석 {len(rows)}종목" + (f" · 조회 실패 {fails}종목" if fails else "") +
                " · 차트와 분할 매수 구간은 🌱 장기 투자 탭에서 종목을 골라 보세요.")
 
@@ -6947,8 +7551,31 @@ def render_longterm():
         q = ""
         if mode.startswith("📋"):
             m1, m2 = st.columns(2)
-            mk = m1.selectbox("🌏 시장", [k for k in SCREEN_UNIVERSE if k.startswith(("🇰🇷", "🇺🇸", "🪙"))], key="lt_mkt")
-            if mk.startswith("🪙"):                 # 코인: 섹터 없이 목록만 → 차트 바닥 분석만
+            _mks = []
+            for k in SCREEN_UNIVERSE:
+                if k.startswith(("🇰🇷", "🇺🇸", "🪙")):
+                    _mks.append(k)
+                    _mks += [b for b, code in LT_BIG.items() if (code == "KR" and k.startswith("🇰🇷")) or (code == "US" and k.startswith("🇺🇸"))]
+            mk = m1.selectbox("🌏 시장", _mks, key="lt_mkt")
+            if mk in LT_BIG:                        # 코스피200 · S&P500 전체: 이름·티커로 검색해서 고르기
+                with st.spinner("종목 목록 불러오는 중..."):
+                    big, src = kospi200_list() if LT_BIG[mk] == "KR" else sp500_list()
+                if LT_BIG[mk] == "US":
+                    secs = ["전체"] + sorted(x for x in big["sector"].unique() if x)
+                    sec = m2.selectbox("📂 섹터 (GICS)", secs, key="lt_big_sec_us")
+                    if sec != "전체":
+                        big = big[big["sector"] == sec]
+                else:
+                    m2.caption("코스피200은 섹터 구분 없이 이름으로 검색해요")
+                big = big.sort_values("name")
+                nm = dict(zip(big["ticker"], big["name"]))
+                sc = dict(zip(big["ticker"], big["sector"]))
+                tk = st.selectbox(f"🏢 종목 {len(big)}개 — 이름이나 티커를 입력하면 검색돼요", list(big["ticker"]), index=None,
+                                  placeholder="예: 코카콜라, KO, 삼성전자, 005930",
+                                  format_func=lambda t: f"{nm.get(t, t)} ({t.replace('.KS', '')})" + (f" · {sc[t]}" if sc.get(t) else ""),
+                                  key=f"lt_big_{LT_BIG[mk]}")
+                st.caption(src)
+            elif mk.startswith("🪙"):                 # 코인: 섹터 없이 목록만 → 차트 바닥 분석만
                 items = [x for g in SCREEN_UNIVERSE[mk].values() for x in g]
                 coin = st.radio("🪙 코인", [t for t, _ in items], format_func=lambda t: f"{dict(items).get(t, t)} ({t.split('/')[0]})",
                                 horizontal=True, key="lt_coin")
