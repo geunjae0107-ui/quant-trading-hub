@@ -1537,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v2.5.2 (2026-12-23 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
+APP_VERSION = "v2.6.0 (2026-12-23 · 📊 바닥 확인에 거래량 흔적 1개 이상 필수 · 돌파 거래량 표시 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -6162,7 +6162,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-VERSION = "v2.7.1 (2026-12-22) · 장 마감 후 당일 봉 포함 · 최신 실적 점검 · 업종별 ROE · 부채·현금흐름 점검 · 불일치 지표 상한"
+VERSION = "v2.8 (2026-12-23) · 바닥 확인에 거래량 흔적 필수 · 돌파 거래량 표시 · 장 마감 후 당일 봉 포함 · 최신 실적 점검 · 업종별 ROE · 부채·현금흐름 점검 · 불일치 지표 상한"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(HERE, "longterm_config.json")
 WATCH_FILE = os.path.join(HERE, "watchlist.csv")
@@ -6749,6 +6749,8 @@ TF = {
     "D": dict(name="일봉", rule=None, look=120, vavg=50, k=5, base_min=15, dd_min=15, ma=20, box_cap=25),
 }
 STAGE = {-1: "➖ 큰 하락 없음", 0: "🔻 하락 중", 1: "⏳ 바닥 형성 중", 2: "✅ 바닥 확인", 3: "↗️ 바닥 후 크게 반등"}
+VOL_CHECKS = ("climax", "exhaust", "accum")     # 거래량으로 보는 흔적 — 바닥 확인에는 이 중 1개 이상 필요
+BREAK_VOL = 1.3                                 # 돌파한 봉의 거래량이 그 전 평균의 이 배수 이상이면 "거래량 동반" (참고 표시 · 검증한 값 아님)
 CHECK_LABEL = {"climax": "투매 흔적", "exhaust": "매도 고갈", "accum": "매집 흔적", "base": "바닥 다지기",
                "spring": "속임수 하락 후 회복", "trend": "추세 전환", "candle": "반등 캔들"}
 CHECK_HOW = {"climax": "바닥 근처에 평균 2배 넘는 거래량의 큰 음봉이나 긴 아래꼬리",
@@ -6756,7 +6758,7 @@ CHECK_HOW = {"climax": "바닥 근처에 평균 2배 넘는 거래량의 큰 음
              "accum": "가격은 저점을 다시 찍는데 OBV(거래량 누적)는 저점이 높아짐, 또는 바닥 뒤 상승일 거래량이 하락일의 1.2배 이상",
              "base": "바닥을 다시 깨지 않고 일정 기간 박스권 유지",
              "spring": "직전 저점을 잠깐 깼다가 곧바로 다시 올라옴 (개미 손절 유도 후 매집)",
-             "trend": "하락 추세선 돌파, 또는 이동평균 위로 올라오고 이동평균이 상승 전환",
+             "trend": "하락 추세선 돌파, 또는 이동평균 위로 올라오고 이동평균이 상승 전환 (돌파 거래량은 근거 상세에 참고 표시)",
              "candle": "바닥 박스 아래쪽에서 망치형·상승 장악형 캔들"}
 
 
@@ -6924,6 +6926,24 @@ def analyze_tf(daily, key, crypto=False, today=None):
                                        (f"{p['ma']}{'일' if key == 'D' else '주' if key == 'W' else '개월'} 이동평균 위 + 상승 전환" if ma_up else "")) if x) or \
         (f"하락 추세선 {line[3]:,.2f} 아래" if line else "추세선 없음")
 
+    # 돌파 거래량(참고): 추세선(없으면 이동평균)을 마지막으로 뚫고 올라온 봉의 거래량 ÷ 그 전 평균 — ✅ 여부는 바꾸지 않음
+    brk = None
+    if C["trend"]:
+        if broke:
+            ref = pd.Series([line[1] + (line[3] - line[1]) * (i - pk) / max(1, n - 1 - pk) for i in range(n)], index=df.index)
+            first = pk + 1
+        else:
+            ref, first = ma, max(1, t)
+        for i in range(n - 1, first - 1, -1):
+            if df["Close"].iloc[i] > ref.iloc[i] and df["Close"].iloc[i - 1] <= ref.iloc[i - 1]:
+                va, v = vavg.iloc[i], float(df["Volume"].iloc[i])
+                if np.isfinite(va) and va > 0 and v > 0:
+                    brk = dict(date=df.index[i], ratio=v / float(va), ok=v / float(va) >= BREAK_VOL, what="추세선" if broke else "이동평균")
+                break
+        if brk:
+            D["trend"] += (f" · {brk['date']:%Y-%m-%d} {brk['what']} 돌파 봉 거래량 평균의 {brk['ratio']:.1f}배 "
+                           + ("(👍 거래량 동반)" if brk["ok"] else "(⚠️ 거래량 부족 — 다시 밀릴 수 있어 주의)"))
+
     # 7) 반등 캔들: 최근 5봉 중 박스 아래쪽(하단 35%)에서 망치형 또는 상승 장악형
     C["candle"] = False
     lo_zone = trough + 0.35 * max(box_high - trough, 3 * a_now)
@@ -6940,6 +6960,8 @@ def analyze_tf(daily, key, crypto=False, today=None):
 
     # 단계
     ev = sum(C[k] for k in ("climax", "exhaust", "accum", "base", "spring", "candle"))
+    vol_ev = sum(C[k] for k in VOL_CHECKS)
+    vol_wait = False                              # 가격은 바닥 확인 조건을 채웠는데 거래량 흔적이 없음
     if dd > -p["dd_min"] / 100:
         lvl = -1
     elif na >= p["base_min"] and close > trough * (1 + p["box_cap"] / 100):
@@ -6947,12 +6969,13 @@ def analyze_tf(daily, key, crypto=False, today=None):
     elif na < max(2, p["base_min"] // 3) or close <= trough * 1.02:
         lvl = 0
     elif C["base"] and C["trend"] and ev >= 3:
-        lvl = 2
+        vol_wait = vol_ev == 0
+        lvl = 1 if vol_wait else 2
     elif C["base"] or ev >= 2:
         lvl = 1
     else:
         lvl = 0
-    return dict(key=key, name=p["name"], ok=True, df=df, lvl=lvl, ma=ma, obv=obv, ma_n=p["ma"], stage=STAGE[lvl], C=C, D=D, marks=marks, ev=ev,
+    return dict(key=key, name=p["name"], ok=True, df=df, lvl=lvl, ma=ma, obv=obv, ma_n=p["ma"], stage="⏳ 거래량 확인 대기" if vol_wait else STAGE[lvl], vol_wait=vol_wait, vol_ev=vol_ev, brk=brk, C=C, D=D, marks=marks, ev=ev,
                 partial=partial,
                 dd=dd * 100, peak=peak, trough=trough, box_high=box_high, close=close, atr=a_now, n_after=na,
                 trough_date=df.index[t])
@@ -7021,6 +7044,8 @@ def bottom_analysis(raw, crypto=False):
         overall, buy = "✅ 분할 매수 유효 (초기 — 주봉 바닥은 아직 형성 중)", True
     elif w == 3 or (w == -1 and dd_ == 3):
         overall, buy = "↗️ 바닥에서 이미 크게 반등 — 추격하지 말고 새 바닥 박스(눌림)를 기다리기", False
+    elif any(R[k].get("vol_wait") for k in ("W", "D")):
+        overall, buy = "⏳ 거래량 확인 대기 — 가격은 바닥 모양이지만 거래량 흔적(투매·매도 고갈·매집)이 없음", False
     elif w in (1, 2) or dd_ in (1, 2):
         overall, buy = "⏳ 바닥 형성 중 — 확인될 때까지 기다리기", False
     elif w == -1 and dd_ in (-1, 3):
@@ -7385,12 +7410,16 @@ def _tf_oneline(LT, t):
     """한 차트(월·주·일봉)의 근거를 한 줄로: 단계 · 보이는 흔적 · 아직 없는 핵심 흔적"""
     good = [LT.CHECK_LABEL[c] for c in LT.CHECK_LABEL if t["C"].get(c)]
     miss = [LT.CHECK_LABEL[c] for c in ("base", "trend") if not t["C"].get(c)]
-    st_ = _STAGE_SHORT.get(t.get("lvl"), t.get("stage", ""))
+    st_ = "거래량 확인 대기" if t.get("vol_wait") else _STAGE_SHORT.get(t.get("lvl"), t.get("stage", ""))
     s = f"{st_} (고점 대비 {t['dd']:.0f}%) · 흔적 {len(good)}/{len(LT.CHECK_LABEL)}개"
     if good:
         s += f" — {'·'.join(good)} ✅"
     if miss and t.get("lvl") in (0, 1):
         s += f" · {'·'.join(miss)}{_josa(miss[-1], '은', '는')} 아직"
+    if t.get("vol_wait"):
+        s += " · 거래량 흔적은 아직"
+    if t.get("brk") and t.get("lvl") in (1, 2):
+        s += " · 돌파 거래량 " + ("충분 👍" if t["brk"]["ok"] else "부족 ⚠️")
     return s
 
 
@@ -7413,6 +7442,8 @@ def _bottom_summary(LT, ba):
         miss = [lab(c) for c in ("base", "trend") if not focus["C"].get(c)]
         if good and miss:
             part2 = f"{'·'.join(good[:3])} 흔적은 보이지만 {'·'.join(miss)}{_josa(miss[-1], '이', '가')} 아직이에요"
+        elif focus.get("vol_wait"):
+            part2 = "가격은 바닥 모양을 갖췄지만 거래량 흔적(투매·매도 고갈·매집)이 아직 없어요"
         elif good:
             part2 = f"{'·'.join(good[:3])} 흔적에 바닥 다지기·추세 전환까지 갖춰졌어요"
         elif miss:
@@ -7420,6 +7451,8 @@ def _bottom_summary(LT, ba):
     ov = ba["overall"]
     if ba["buy"]:
         act, col = "👉 분할 매수 가능 구간", "#2f9e44"
+    elif ov.startswith("⏳ 거래량"):
+        act, col = "👉 거래량이 붙는지 확인하고 사기 (지금은 기다릴 때)", "#f08c00"
     elif ov.startswith("⏳"):
         act, col = "👉 지금은 기다릴 때 (바닥이 확인되면 초록으로 바뀌어요)", "#f08c00"
     elif ov.startswith("🔻"):
@@ -7495,7 +7528,7 @@ def _lt_bottom(LT, raw, r, crypto=False):
         st.caption(f"차트를 그리지 못했어요 ({type(e).__name__}: {e})")
     st.caption("차트 표시: 🔶주황 거래량 막대·▲ = 투매 · ★ = 속임수 하락 후 회복 · ◆ = 반등 캔들 · 보라 선 = 매집(가격 저점은 낮은데 OBV 저점은 높아짐) · "
                "주황 점선 = 하락 추세선 · 회색 선 = 이동평균 · 초록 상자 = 바닥 박스 · 빨간 점선 = 바닥(실패 경고) · 노란 배경(거래량) = 매도 고갈 구간")
-    st.caption("단계: 🔻 하락 중 → ⏳ 바닥 형성 중(바닥을 다시 안 깨고 버티는 중) → ✅ 바닥 확인(바닥 다지기 + 추세 전환 + 흔적 3개 이상) · ↗️ 바닥 후 크게 반등(추격 주의). "
+    st.caption("단계: 🔻 하락 중 → ⏳ 바닥 형성 중(바닥을 다시 안 깨고 버티는 중) → ✅ 바닥 확인(바닥 다지기 + 추세 전환 + 흔적 3개 이상, 그중 거래량 흔적 1개 이상) · ↗️ 바닥 후 크게 반등(추격 주의). "
                "주봉 바닥 확인 + 일봉 바닥 형성 이상이면 '분할 매수 유효'. ⚠️ 차트 흔적은 백테스트로 검증한 규칙이 아니라 차트를 대신 읽어 주는 체크리스트예요.")
 
 
@@ -9351,4 +9384,4 @@ elif market_choice == "💼 포지션 관리 (Position)":
                     lines.append((pp['be_line'], "본절 이동 기준", "#26a69a"))
                 st.plotly_chart(build_chart(df, fibs, 1.0, None, pp['r']['info'], None, extra_lines=lines,
                                             zones=(ict or {}).get('zones')), width="stretch")
-                st.caption("※ 규칙 기반 참고 도구이며 수익을 보장하지 않습니다. 투자 판단과 책임은 본인에게 있습니다.")
+                st.caption("※ 규칙 기반 참고 도구이며 수익을 보장하지 않습니다. 투자 판단과 책임은 본인에게 있습니다.") 
