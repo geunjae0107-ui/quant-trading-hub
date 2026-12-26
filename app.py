@@ -1537,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v2.6.0 (2026-12-23 · 📊 바닥 확인에 거래량 흔적 1개 이상 필수 · 돌파 거래량 표시 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
+APP_VERSION = "v2.6.1 (2026-12-26 · 🇰🇷 코스피200 목록 새 주소·200종목 갱신 · 바닥 흔적 찾기 조회 실패 집계 보완 · 금리 화면 대기 시간 단축 · 📊 바닥 확인에 거래량 흔적 1개 이상 필수 · 돌파 거래량 표시 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -3834,10 +3834,10 @@ TICKER_SECTOR = {str(t).upper(): sec for groups in SCREEN_UNIVERSE.values() for 
 # ==========================================
 # 🌐 종목 고르는 칸에 더하는 S&P500 · 코스피200 종목 (기존 섹터에 합침 · 전 종목 스캔에는 넣지 않음: 화면 속도 유지)
 #   S&P500: GitHub datasets(위키백과 기준, 수시 갱신)에서 7일마다 새로 받고, 실패하면 앱 내장 목록(2026-12-04 편입분까지) 사용
-#   코스피200: 네이버 금융 '코스피200 편입종목' 페이지에서 7일마다 받음, 실패하면 앱 내장 목록
+#   코스피200: 네이버 증권(모바일) 편입종목 자료를 7일마다 받음, 실패하면 앱 내장 목록 (예전 finance.naver.com 주소는 없어짐)
 # ==========================================
 SP500_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
-KOSPI200_URL = "https://finance.naver.com/sise/entryJongmok.naver?type=KPI200&page={p}"
+KOSPI200_URL = "https://m.stock.naver.com/api/index/KPI200/enrollStocks?page={p}&pageSize=60"
 def us_theme(sector, sub):
     """GICS 섹터·세부 업종 → 앱 섹터 이름 (기본 목록의 섹터 이름을 그대로 쓰고, 없는 것만 새로 만듦)"""
     sec, x = str(sector), str(sub).lower()
@@ -3854,27 +3854,29 @@ def us_theme(sector, sub):
             "Communication Services": "통신·미디어"}.get(sec, "기타")
 
 
-# 코스피200 (기본 50종목 외) 섹터별 "코드 이름" — 2026-12-11 정기변경까지 반영해 정리한 목록. 실제 편입 여부는 네이버 목록을 받으면 그쪽을 따름
-KR_EMBED = """반도체|402340 SK스퀘어,108320 LX세미콘,007660 이수페타시스,353200 대덕전자
-2차전지|096770 SK이노베이션,020150 롯데에너지머티리얼즈,450080 에코프로머티,006110 삼아알미늄
-방산·항공우주|103140 풍산,484870 엠앤씨솔루션
-조선|267250 HD현대,082740 한화엔진,071970 HD현대마린엔진
-전력기기|001440 대한전선,103590 일진전기,000500 가온전선,062040 산일전기,336260 두산퓨얼셀,112610 씨에스윈드
-원전·유틸리티|017390 서울가스
-자동차|011210 현대위아,018880 한온시스템,161390 한국타이어앤테크놀로지,073240 금호타이어,005850 에스엘,007340 DN오토모티브
-바이오|302440 SK바이오사이언스,008930 한미사이언스,185750 종근당,069620 대웅제약,006280 녹십자,009420 한올바이오파마,003850 보령,457190 이수스페셜티케미컬
-인터넷·게임|181710 NHN,462870 시프트업,352820 하이브,377300 카카오페이
-금융|323410 카카오뱅크,024110 기업은행,032830 삼성생명,000810 삼성화재,005830 DB손해보험,001450 현대해상,088350 한화생명,006800 미래에셋증권,016360 삼성증권,071050 한국금융지주,039490 키움증권,005940 NH투자증권,138930 BNK금융지주,139130 iM금융지주,175330 JB금융지주,003690 코리안리,031210 서울보증보험,029780 삼성카드
-IT·전자·로봇|066570 LG전자,011070 LG이노텍,034220 LG디스플레이,018260 삼성에스디에스,064400 LG씨엔에스,307950 현대오토에버,022100 포스코DX,454910 두산로보틱스,489790 한화비전
-화장품·패션|090430 아모레퍼시픽,002790 아모레퍼시픽홀딩스,051900 LG생활건강,192820 코스맥스,161890 한국콜마,278470 에이피알,483650 달바글로벌,383220 F&F,081660 미스토홀딩스,111770 영원무역,009970 영원무역홀딩스
-음식료·담배|033780 KT&G,003230 삼양식품,271560 오리온,004370 농심,097950 CJ제일제당,000080 하이트진로,005300 롯데칠성,280360 롯데웰푸드,007310 오뚜기,005180 빙그레,006040 동원산업,026960 동서
-유통·생활·레저|139480 이마트,004170 신세계,023530 롯데쇼핑,069960 현대백화점,282330 BGF리테일,007070 GS리테일,008770 호텔신라,021240 코웨이,012750 에스원,035250 강원랜드,001740 SK네트웍스
-화학·정유|010950 S-Oil,011780 금호석유화학,011170 롯데케미칼,009830 한화솔루션,011790 SKC,120110 코오롱인더,298020 효성티앤씨,298050 HS효성첨단소재,004000 롯데정밀화학,002380 KCC,285130 SK케미칼,178920 PI첨단소재,002960 한국쉘석유,014680 한솔케미칼
-철강·소재|004020 현대제철,010130 고려아연,001430 세아베스틸지주,300720 한일시멘트,047050 포스코인터내셔널
-건설·기계|028260 삼성물산,028050 삼성E&A,047040 대우건설,375500 DL이앤씨,294870 HDC현대산업개발,241560 두산밥캣,267270 HD건설기계,017800 현대엘리베이터
-운송·물류|011200 HMM,003490 대한항공,180640 한진칼,000120 CJ대한통운,028670 팬오션
+# 코스피200 (기본 50종목 외 150종목) 섹터별 "코드 이름" — 2026-12-26 네이버 목록 기준, 섹터 안은 시가총액 큰 순.
+#   실제 편입 여부와 순서는 네이버 목록을 받으면 그쪽을 따르고, 섹터는 항상 이 표를 씀 (표에 없는 새 종목은 '기타' → 여기에 한 줄 추가)
+KR_EMBED = """반도체|402340 SK스퀘어,007660 이수페타시스,353200 대덕전자
+2차전지|096770 SK이노베이션,066970 엘앤에프,450080 에코프로머티,006110 삼아알미늄
+방산·항공우주|103140 풍산
+조선|267250 HD현대,082740 한화엔진,071970 HD현대마린엔진,017960 한국카본
+전력기기|000500 가온전선,062040 산일전기,001440 대한전선,103590 일진전기,336260 두산퓨얼셀,112610 씨에스윈드
+자동차|161390 한국타이어앤테크놀로지,018880 한온시스템,007340 DN오토모티브,005850 에스엘,011210 현대위아,073240 금호타이어
+바이오|0126Z0 삼성에피스홀딩스,008930 한미사이언스,009420 한올바이오파마,302440 SK바이오사이언스,457190 이수스페셜티케미컬,006280 녹십자,069620 대웅제약,003090 대웅,185750 종근당,137310 에스디바이오센서
+인터넷·게임|352820 하이브,377300 카카오페이,192080 더블유게임즈
+금융|032830 삼성생명,000810 삼성화재,024110 기업은행,006800 미래에셋증권,005830 DB손해보험,323410 카카오뱅크,005940 NH투자증권,071050 한국금융지주,016360 삼성증권,039490 키움증권,029780 삼성카드,175330 JB금융지주,138930 BNK금융지주,001450 현대해상,088350 한화생명,031210 서울보증보험,139130 iM금융지주
+IT·전자·로봇|066570 LG전자,018260 삼성에스디에스,307950 현대오토에버,064400 LG씨엔에스,011070 LG이노텍,022100 포스코DX,454910 두산로보틱스,034220 LG디스플레이
+화장품·패션|278470 에이피알,090430 아모레퍼시픽,192820 코스맥스,051900 LG생활건강,111770 영원무역,161890 한국콜마,383220 F&F,009970 영원무역홀딩스,002790 아모레퍼시픽홀딩스,081660 미스토홀딩스,483650 달바글로벌
+음식료·담배|033780 KT&G,003230 삼양식품,271560 오리온,097950 CJ제일제당,026960 동서,004370 농심,006040 동원산업,001800 오리온홀딩스,280360 롯데웰푸드,007310 오뚜기,000080 하이트진로,005300 롯데칠성
+유통·생활·레저|021240 코웨이,012750 에스원,035250 강원랜드,004170 신세계,282330 BGF리테일,023530 롯데쇼핑,139480 이마트,007070 GS리테일,069960 현대백화점,008770 호텔신라,001740 SK네트웍스,034230 파라다이스
+화학·정유|010950 S-Oil,009830 한화솔루션,002380 KCC,010060 OCI홀딩스,011790 SKC,011780 금호석유화학,011170 롯데케미칼,014680 한솔케미칼,298020 효성티앤씨,003240 태광산업,120110 코오롱인더,093370 후성,004000 롯데정밀화학,298050 HS효성첨단소재,285130 SK케미칼,268280 미원에스씨,002840 미원상사,002960 한국쉘석유,178920 PI첨단소재
+철강·소재|010130 고려아연,047050 포스코인터내셔널,004020 현대제철,001430 세아베스틸지주,300720 한일시멘트,014820 동원시스템즈,003030 세아제강지주
+건설·기계|028260 삼성물산,028050 삼성E&A,047040 대우건설,241560 두산밥캣,267270 HD건설기계,017800 현대엘리베이터,375500 DL이앤씨
+운송·물류|011200 HMM,180640 한진칼,003490 대한항공,028670 팬오션,000120 CJ대한통운
 통신·미디어|017670 SK텔레콤,030200 KT,032640 LG유플러스,030000 제일기획
-지주·기타|003550 LG,034730 SK,078930 GS,000880 한화,000150 두산,001040 CJ,004990 롯데지주,000210 DL,004800 효성,005440 현대지에프홀딩스,001120 LX인터내셔널,000240 한국앤컴퍼니"""
+지주·기타|034730 SK,003550 LG,000150 두산,078930 GS,000880 한화,001040 CJ,004990 롯데지주,004800 효성,005440 현대지에프홀딩스,000240 한국앤컴퍼니,000210 DL"""
+# 코스피200에서 빠져 위 표에서 지운 종목 — 직접 입력해 볼 때 예전처럼 '참고용'으로 표시하려고 코드만 남겨 둠
+KR_REMOVED = "108320 020150 484870 017390 003850 181710 462870 003690 489790 005180 294870 001120".split()
 SP500_EMBED = """MMM|3M|산업재·운송
 AOS|A. O. Smith|산업재·운송
 ABT|애보트|헬스케어
@@ -4421,27 +4423,23 @@ def sp500_list():
 
 @st.cache_data(ttl=7 * 24 * 3600, show_spinner=False)
 def _kospi200_remote():
-    """네이버 금융 코스피200 편입종목 (페이지당 10종목). 150종목 미만이면 실패로 보고 캐시 안 함"""
-    import re as _re
-    hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-           "Referer": "https://finance.naver.com/sise/sise_index.naver?code=KPI200"}
-    seen, rows = set(), []
-    for p in range(1, 26):
+    """네이버 증권 코스피200 편입종목, 시가총액 큰 순 (페이지당 60종목). 150종목 미만이면 실패로 보고 캐시 안 함"""
+    hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+    rows = {}
+    for p in range(1, 11):
         r = requests.get(KOSPI200_URL.format(p=p), timeout=(6, 15), headers=hdr)
         r.raise_for_status()
-        html = r.content.decode("euc-kr", errors="ignore")
-        new = 0
-        for code, name in _re.findall(r'/item/main\.na(?:ver|hn)\?code=(\d{6})[^>]*>\s*([^<]+?)\s*</a>', html):
-            if code not in seen:
-                seen.add(code)
-                import html as _html
-                rows.append((code + ".KS", _html.unescape(name.strip())))
-                new += 1
-        if new == 0:
+        n0 = len(rows)
+        for x in r.json():
+            code, name = str(x.get("itemCode") or "").strip(), str(x.get("stockName") or "").strip()
+            if len(code) == 6 and name:                    # 새 종목코드는 0126Z0처럼 영문자가 섞일 수 있음
+                rows.setdefault(code, (code + ".KS", name, int(x.get("marketValueRaw") or 0)))
+        if len(rows) == n0:
             break
     if len(rows) < 150:
         raise ValueError(f"코스피200 목록 {len(rows)}개뿐")
-    return pd.DataFrame(rows, columns=["ticker", "name"])
+    d = pd.DataFrame(rows.values(), columns=["ticker", "name", "cap"])
+    return d.sort_values("cap", ascending=False, kind="stable")[["ticker", "name"]].reset_index(drop=True)
 
 
 def _kr_embedded():
@@ -4450,32 +4448,27 @@ def _kr_embedded():
 
 
 def kospi200_list():
-    """(DataFrame[ticker,name,sector], 출처 설명)"""
+    """(DataFrame[ticker,name,sector], 출처 설명). 순서 = 시가총액 큰 순 (내장 목록은 섹터 안에서 큰 순)"""
     base = pd.DataFrame([(t, n, sc) for sc, items in SCREEN_UNIVERSE.get("🇰🇷 국내 (KOSPI)", {}).items() for t, n in items],
                         columns=["ticker", "name", "sector"])
     emb = pd.concat([base, _kr_embedded()]).drop_duplicates("ticker").reset_index(drop=True)
     d = _try_list("KR")
     if d is None:
-        return emb, f"코스피200 중심 {len(emb)}종목 · 앱 내장 목록 (2026-12-11 정기변경 반영)"
+        return emb, f"코스피200 중심 {len(emb)}종목 · 앱 내장 목록 (2026-12-26 기준)"
     d = d.copy()
     d["sector"] = d["ticker"].map(dict(zip(emb["ticker"], emb["sector"]))).fillna("기타")
     return d, f"코스피200 {len(d)}종목 (네이버 금융 · 자동 갱신)"
 
 
 SECTOR_TOP = 10        # 고르는 칸·바닥 흔적 찾기에서 섹터마다 보여 줄 최대 종목 수
-# 섹터 안에서 추가 종목을 고르는 순서 (대략 시가총액이 큰 순 · 직접 정리한 목록이라 순서는 손으로 바꿔도 됨)
+# 미국: 섹터 안에서 추가 종목을 고르는 순서 (대략 시가총액이 큰 순 · 직접 정리한 목록이라 순서는 손으로 바꿔도 됨)
+# 국내: kospi200_list()의 시가총액 순서를 그대로 씀
 TOP_ORDER = (
     "LRCX AMAT INTC KLAC TXN QCOM ADI APP INTU CDNS SNPS ADSK GEN HONA TDG AXON HII TXT SO DUK AEP SRE D BRK-B WFC MS C AXP ABT TMO ISRG AMGN GILD PFE "
     "WMB KMI MPC PSX VLO MCD BKNG TJX LOW SBUX NKE NFLX TMUS DIS VZ T CMCSA TTWO CHTR LYV OMC FOXA CAT ETN DE UNP HON PH VRT TT JCI WM LIN NEM SHW FCX ECL APD CRH VMC MLM NUE "
     "PG KO PM PEP MO MDLZ CL MNST TGT KMB CSCO IBM APH ANET DELL GLW WDC STX SNDK ACN WELL PLD EQIX AMT SPG DLR O PSA CBRE CCI ATO AWK "
-    "402340.KS 353200.KS 007660.KS 108320.KS 096770.KS 020150.KS 450080.KS 006110.KS 103140.KS 484870.KS 267250.KS 082740.KS 071970.KS 062040.KS 001440.KS 103590.KS 336260.KS 112610.KS 017390.KS "
-    "161390.KS 018880.KS 011210.KS 005850.KS 073240.KS 302440.KS 008930.KS 009420.KS 069620.KS 185750.KS 352820.KS 377300.KS 181710.KS 462870.KS 032830.KS 323410.KS 000810.KS 006800.KS 024110.KS "
-    "066570.KS 018260.KS 011070.KS 064400.KS 034220.KS 307950.KS 454910.KS 022100.KS 489790.KS 278470.KS 090430.KS 051900.KS 161890.KS 192820.KS 483650.KS 111770.KS 081660.KS 002790.KS 383220.KS "
-    "033780.KS 003230.KS 271560.KS 097950.KS 004370.KS 026960.KS 007310.KS 000080.KS 006040.KS 280360.KS 004170.KS 021240.KS 139480.KS 023530.KS 035250.KS 069960.KS 282330.KS 012750.KS 007070.KS 008770.KS "
-    "010950.KS 009830.KS 011790.KS 011780.KS 011170.KS 002380.KS 298050.KS 014680.KS 298020.KS 004000.KS 010130.KS 004020.KS 047050.KS 001430.KS 300720.KS 028260.KS 028050.KS 047040.KS 241560.KS 267270.KS 017800.KS 375500.KS 294870.KS "
-    "011200.KS 003490.KS 180640.KS 000120.KS 028670.KS 017670.KS 030200.KS 032640.KS 030000.KS 034730.KS 003550.KS 000150.KS 000880.KS 078930.KS 001040.KS 004990.KS 004800.KS 005440.KS 000240.KS "
 ).split()
-WIDE_TICKERS = (set(_sp500_embedded()["ticker"]) | set(_kr_embedded()["ticker"])) - CORE_TICKERS
+WIDE_TICKERS = (set(_sp500_embedded()["ticker"]) | set(_kr_embedded()["ticker"]) | {c + ".KS" for c in KR_REMOVED}) - CORE_TICKERS
 
 
 def full_universe(market=None, top=SECTOR_TOP):
@@ -4490,7 +4483,10 @@ def full_universe(market=None, top=SECTOR_TOP):
         fn = {UNI_MARKET["KR"]: kospi200_list, UNI_MARKET["US"]: sp500_list}.get(mk)
         if fn:
             have, rank = {t for v in g.values() for t, _ in v}, {t: i for i, t in enumerate(TOP_ORDER)}
-            for t, n, sec in sorted(fn()[0].itertuples(index=False, name=None), key=lambda r: (rank.get(r[0], 9999), r[1])):
+            more = list(fn()[0].itertuples(index=False, name=None))
+            if mk == UNI_MARKET["US"]:                     # 국내 목록은 이미 시가총액 큰 순
+                more.sort(key=lambda r: (rank.get(r[0], 9999), r[1]))
+            for t, n, sec in more:
                 if t not in have and (top is None or len(g.get(sec or "기타", [])) < top):
                     have.add(t)
                     g.setdefault(sec or "기타", []).append((t, n))
@@ -7133,7 +7129,8 @@ def _lt_resolve(q):
     q = (q or "").strip()
     if not q:
         return [], ""
-    if _re.fullmatch(r"\d{6}", q):                                   # 국내 종목코드
+    if _re.fullmatch(r"\d[0-9A-Za-z]{4}\d", q):                      # 국내 종목코드 (0126Z0처럼 영문자가 섞인 새 코드 포함)
+        q = q.upper()
         return [q + ".KS"], f"{q} → {q}.KS (코스닥이면 {q}.KQ로 입력)"
     names = {}
     for g in full_universe(top=None).values():
@@ -7553,9 +7550,10 @@ def _lt_universe():
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
 def _lt_bottom_rank(universe, ver=""):
-    """전 종목 6년 일봉을 20개씩 묶어 받아 바닥 분석 → 흔적(✅) 개수로 순위. (6시간 저장)"""
+    """전 종목 6년 일봉을 20개씩 묶어 받아 바닥 분석 → 흔적(✅) 개수로 순위. (6시간 저장)
+    반환: (분석 결과, 조회 실패 종목 수 = 빈 자료 포함, 자료가 짧아 제외한 종목 수)"""
     LT = _lt_mod()
-    rows, fails = [], 0
+    rows, fails, short = [], 0, 0
     tick = [u[0] for u in universe]
     meta = {u[0]: u for u in universe}
     for i in range(0, len(tick), 20):
@@ -7571,11 +7569,16 @@ def _lt_bottom_rank(universe, ver=""):
                 d = d[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
                 if getattr(d.index, "tz", None) is not None:
                     d.index = d.index.tz_localize(None)
+                if not len(d):                             # 오류 없이 빈 자료만 온 경우도 조회 실패
+                    fails += 1
+                    continue
                 if len(d) < 260:
+                    short += 1
                     continue
                 ba = LT.bottom_analysis({"ohlcv": d, "ticker": t})
                 br = LT.bottom_brief(ba)
                 if not br:
+                    short += 1
                     continue
                 pk = LT.peak_info({"ohlcv": d, "ticker": t})
                 n_ok = sum(str(v).count("✅") for k, v in br.items() if k in LT.CHECK_LABEL.values())
@@ -7589,7 +7592,7 @@ def _lt_bottom_rank(universe, ver=""):
             except Exception:
                 fails += 1
         del big
-    return rows, fails
+    return rows, fails, short
 
 
 def render_today_bottom():
@@ -7606,18 +7609,21 @@ def render_today_bottom():
         st.session_state["today_bottom_on"] = True
     if not st.session_state.get("today_bottom_on"):
         return
-    rows, fails, step = [], 0, 40
+    rows, fails, short, step = [], 0, 0, 40
     bar = st.progress(0.0, text="차트 받아서 분석 준비 중...")
     for i in range(0, len(uni), step):                             # 40종목씩 나눠 저장 → 중간에 끊겨도 이어서 진행
-        r_, f_ = _lt_bottom_rank(uni[i:i + step], LT.VERSION)
+        r_, f_, s_ = _lt_bottom_rank(uni[i:i + step], LT.VERSION)
         rows += r_
         fails += f_
+        short += s_
         done = min(i + step, len(uni))
         bar.progress(done / len(uni), text=f"6년 차트 분석 중... {done}/{len(uni)}종목")
     bar.empty()
+    counts = f"분석 {len(rows)}종목 · 조회 실패 {fails}종목 · 자료가 짧아 제외 {short}종목 (일봉 약 1년 미만)"
     cand = [r for r in rows if not r["_skip"]]
     if not cand:
-        st.info("지금은 큰 하락 뒤 바닥 흔적이 보이는 종목이 없어요.")
+        st.info("지금은 큰 하락 뒤 바닥 흔적이 보이는 종목이 없어요." if rows else "차트 자료를 받지 못해 분석한 종목이 없어요.")
+        st.caption(counts)
         return
     cand.sort(key=lambda r: (-r["✅ 개수"], -r["_lvl"]))
     top_n = cand[0]["✅ 개수"]
@@ -7628,8 +7634,7 @@ def render_today_bottom():
     st.dataframe(df, hide_index=True, use_container_width=True)
     st.caption("✅ 개수 = 흔적 7개 × (일봉 + 주봉) 중 ✅인 칸 수 (최대 14) · 흔적 칸은 '일봉/주봉' 순서 · 같은 개수면 바닥 단계가 높은 순 · "
                "마감된 봉까지만 해석 (장 중이면 오늘 봉 제외) · "
-               f"분석 {len(rows)}종목" + (f" · 조회 실패 {fails}종목" if fails else "") +
-               " · 차트와 분할 매수 구간은 🌱 장기 투자 탭에서 종목을 골라 보세요.")
+               f"{counts} · 차트와 분할 매수 구간은 🌱 장기 투자 탭에서 종목을 골라 보세요.")
 
 
 def _lt_coin(LT, sym, name):
@@ -7853,7 +7858,7 @@ def _fred_raw(sid, start):
     last = None
     for _ in range(2):
         try:
-            r = requests.get(FRED_URL.format(sid=sid, start=start), timeout=(6, 25), headers=_HTTP_UA)
+            r = requests.get(FRED_URL.format(sid=sid, start=start), timeout=(3, 6), headers=_HTTP_UA)
             r.raise_for_status()
             df = pd.read_csv(StringIO(r.text))
             s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
@@ -7862,6 +7867,9 @@ def _fred_raw(sid, start):
             if len(s):
                 return s
             last = ValueError("빈 자료")
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            last = e                                       # 응답이 없으면 다시 기다리지 않고 바로 대체 자료로
+            break
         except Exception as e:
             last = e
     if not isinstance(last, ValueError):
@@ -8334,7 +8342,7 @@ def render_home():
     if st.session_state.get("today_bottom_on"):
         try:
             LT = _lt_mod()
-            rows, _ = _lt_bottom_rank(_lt_universe(), LT.VERSION)
+            rows, *_ = _lt_bottom_rank(_lt_universe(), LT.VERSION)
             cand = sorted([r for r in rows if not r["_skip"]], key=lambda r: (-r["✅ 개수"], -r["_lvl"]))[:3]
             if cand:
                 st.markdown("#### 📉 바닥 흔적이 좋은 종목 TOP 3")

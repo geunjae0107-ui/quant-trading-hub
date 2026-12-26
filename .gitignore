@@ -1,0 +1,10 @@
+# 파이썬 가상환경 (PC마다 새로 만드는 폴더)
+.venv/
+
+# 파이썬 임시 파일
+__pycache__/
+*.pyc
+
+# 비밀번호 · 토큰 · API 키 (절대 GitHub에 올리지 않음)
+.streamlit/secrets.toml
+.env
