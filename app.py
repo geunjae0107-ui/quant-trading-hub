@@ -1537,7 +1537,7 @@ GRADE_B_MULT = 0.5            # B급(조건부) 신호의 리스크 배수 (GRAD
 GRADE_ACTIVE = False          # 등급으로 매수 여부·비중을 바꿀지. 검증(2019~2026, 43종목)에서 A급이 B급보다 나빠 지금은 참고 표시만
 ICT_MIN_STOP_PCT = 3.0        # 손절폭 최소값(%): 검증에서 손절폭 3% 이하 신호는 손절 비율 73~87%로 잡음에 털림
 ICT_MIN_STOP_ATR = 1.0        # 손절폭 최소값(ATR 배수) — 둘 중 넓은 쪽 적용
-APP_VERSION = "v2.6.1 (2026-12-26 · 🇰🇷 코스피200 목록 새 주소·200종목 갱신 · 바닥 흔적 찾기 조회 실패 집계 보완 · 금리 화면 대기 시간 단축 · 📊 바닥 확인에 거래량 흔적 1개 이상 필수 · 돌파 거래량 표시 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
+APP_VERSION = "v2.6.2 (2026-12-26 · 📅 장기 투자 탭·중·장기 알림에 다음 실적 발표일 표시 · 🇰🇷 코스피200 목록 새 주소·200종목 갱신 · 바닥 흔적 찾기 조회 실패 집계 보완 · 금리 화면 대기 시간 단축 · 📊 바닥 확인에 거래량 흔적 1개 이상 필수 · 돌파 거래량 표시 · 📂 섹터마다 상위 기업 최대 10종목 (바닥 흔적 찾기도 같은 목록) (장기·전문가·종목 상세) · 장 마감 후 당일 봉 반영 · 가치 점수 v2.7 · 금리 자료 대체 연결)"
 ICT_BOX_SWEEP = False         # 박스권 스윕(와이코프 스프링) 인정 — v1.0 검증(2019~2026, 43종목)에서 신호 9건·효과 없음(OOS 소폭 악화)으로 끔
 BOX_MIN_N, BOX_MAX_N = 4, 15  # 박스로 볼 봉 수 범위
 BOX_MAX_RANGE_ATR = 1.5       # 박스 높이(고가−저가)가 이 배수(ATR) 이하일 때만 박스로 인정 (BTC 2026-10-30~11-03 박스 ≈ 0.6 ATR)
@@ -3198,6 +3198,32 @@ def earnings_days(ticker):
         return d, pd.Timestamp(ne)
     except Exception:
         return None, None
+
+
+EARN_SOON_DAYS = 7           # 장기 탭·중·장기 알림: 이 일수 안이면 '실적 발표 임박' 표시 (표시만 · 판정에는 안 씀)
+
+
+def next_earnings_date(calendar, ticker):
+    """야후 calendar → (다음 실적 발표일, 오늘). 거래소 현지 날짜 기준. 날짜가 없거나 이미 지났으면 None"""
+    kr = str(ticker).upper().endswith((".KS", ".KQ"))
+    today = pd.Timestamp.now(tz="Asia/Seoul" if kr else "America/New_York").tz_localize(None).normalize()
+    try:
+        ed = calendar.get("Earnings Date") if isinstance(calendar, dict) else None
+        ed = list(ed) if isinstance(ed, (list, tuple)) else [ed]
+        days = [pd.Timestamp(x) for x in ed if x is not None]
+        days = [(x.tz_localize(None) if x.tzinfo else x).normalize() for x in days if not pd.isna(x)]
+        return min((x for x in days if x >= today), default=None), today
+    except Exception:
+        return None, today
+
+
+def earnings_label(calendar, ticker):
+    """'실적 D-5 (1/28)' · 7일 이내면 '⚠️ 실적 발표 임박' · 날짜를 모르면 '실적일 확인 안 됨' (표시 전용)"""
+    dt_, today = next_earnings_date(calendar, ticker)
+    if dt_ is None:
+        return "실적일 확인 안 됨"
+    d = (dt_ - today).days
+    return f"실적 {'D-DAY' if d == 0 else f'D-{d}'} ({dt_.month}/{dt_.day})" + (" ⚠️ 실적 발표 임박" if d <= EARN_SOON_DAYS else "")
 
 
 def earnings_guard(v, ticker, fmt_date=True):
@@ -7228,6 +7254,9 @@ def _lt_card(LT, r, raw=None):
         st.warning(f"⛔ 등급 상한 {mx}: {why}")
     if raw is not None:
         _lt_peak_line(LT, raw, r["currency"])
+        st.markdown(f"📅 **{earnings_label(raw.get('calendar'), r['ticker'])}**")
+        st.caption("실적일은 야후 예상일이라 바뀔 수 있어요 (미국 종목은 현지 날짜) · 국내는 잠정실적이 더 일찍 나올 수 있으니 공시도 확인하세요 · "
+                   "판정과 점수에는 반영하지 않아요")
     G = r["cfg"]["grades"]
     st.caption(f"등급 기준: 🟢 {G['🟢']}점 이상 · 🟡 {G['🟡']}–{G['🟢'] - 1}점 · 🟠 {G['🟠']}–{G['🟡'] - 1}점 · 🔴 {G['🟠']}점 미만 · "
                "적자 기업은 최대 🟠 · 최신 실적 미반영·부채 과다는 최대 🟡 · 영업현금흐름 마이너스는 최대 🟠")

@@ -210,6 +210,18 @@ def value_of(LT, t):
         return None
 
 
+def earn_line(ns, t):
+    """다음 실적 발표일 한 줄 (표시 전용 · 앱의 장기 투자 탭과 같은 함수). 코인은 빈칸"""
+    if str(t).upper().endswith(("-USD", "-KRW")):
+        return ""
+    try:
+        import yfinance as yf
+        cal = yf.Ticker(t).calendar
+    except Exception:
+        cal = None
+    return f"\n   📅 {ns['earnings_label'](cal, t)}"
+
+
 def value_order(tickers):
     """가치 점수 조회 순서: 한도를 넘으면 국내·미국을 번갈아 (한쪽만 조회되지 않게)"""
     ts = list(tickers)
@@ -242,12 +254,12 @@ def scan_bottoms(LT, prices, uni):
 
 
 # ───────────────────────── 메시지 ─────────────────────────
-def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan):
+def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan, earn=lambda t: ""):
     head = f"🌱 <b>중·장기 알림</b> · {now:%m/%d %H:%M} KST" + (" · 주간 요약" if weekly else "")
     L = [head, ""]
     if hold_lines:
         L.append("<b>📦 보유 종목</b>" + ("" if weekly or not hold_events else " — 변화 있음"))
-        L += hold_lines
+        L += [line + (earn(t) if t else "") for t, line in hold_lines]
         L.append("")
 
     def buy_line(t):
@@ -260,7 +272,7 @@ def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone,
         dd = f" · 고점 대비 {info['dd']:+.0f}%" if info.get("dd") is not None else ""
         z = info.get("zone")
         ztxt = f"\n   1차 구간 {LT.fmt_px(z[0], cur)}~{LT.fmt_px(z[1], cur)} · 바닥 {LT.fmt_px(z[2], cur)}" if z else ""
-        return f"• <b>{html.escape(nm)}</b> ({short(t)}){(' · ' + html.escape(sec)) if sec else ''}{dd}\n   {vtxt}{warn}{ztxt}"
+        return f"• <b>{html.escape(nm)}</b> ({short(t)}){(' · ' + html.escape(sec)) if sec else ''}{dd}\n   {vtxt}{warn}{ztxt}{earn(t)}"
 
     def vkey(t):
         v = values.get(t)
@@ -281,6 +293,8 @@ def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone,
         names = [f"{uni.get(t, (t,))[0]}({short(t)})" for t in sorted(gone)][:10]
         L += [f"➖ 신호 꺼짐: {html.escape(', '.join(names))}" + (" 외" if len(gone) > 10 else ""), ""]
     L.append(f"<i>대상 {n_scan}종목 · {html.escape(' / '.join(notes))}</i>")
+    if hold_lines or show:
+        L.append("<i>실적일은 야후 예상일이라 바뀔 수 있어요 (미국은 현지 날짜). 국내는 잠정실적이 더 일찍 나올 수 있어요.</i>")
     L.append("<i>바닥 분석 ✅ = 🌱 장기 투자 탭의 '분할 매수 유효' · 가치 점수는 판단 보조이며 백테스트로 검증된 신호가 아닙니다. 주문 전 앱에서 차트 확인.</i>")
     text = "\n".join(L)
     msgs, cur = [], ""
@@ -372,19 +386,19 @@ def main(argv=None, price_loader=None, value_loader=None):
                 prev_hold[h["ticker"]] = k
     hold_lines, hold_now, hold_events = [], {}, []
     if bad_lines:
-        hold_lines.append(f"⚠️ 보유 목록 {', '.join(map(str, bad_lines))}번째 줄 형식 확인 (티커 첫매수일 평단 수량 [전고점] [절반])")
+        hold_lines.append((None, f"⚠️ 보유 목록 {', '.join(map(str, bad_lines))}번째 줄 형식 확인 (티커 첫매수일 평단 수량 [전고점] [절반])"))
     for h in holds:
         t = h["ticker"]
         nm = uni.get(t, (t,))[0]
         if t not in prices:
-            hold_lines.append(f"• {html.escape(nm)}: 가격 자료를 받지 못했어요")
+            hold_lines.append((t, f"• {html.escape(nm)}: 가격 자료를 받지 못했어요"))
             if t in prev_hold:                 # 하루 조회 실패로 같은 알림이 반복되지 않게 이전 상태 유지
                 hold_now[t] = prev_hold[t]
             continue
         code, line = check_holding(LT, h, prices[t], nm)
         key = f"{code}|{h['half']}"
         hold_now[t] = key
-        hold_lines.append(line)
+        hold_lines.append((t, line))
         if (t in prev_hold and prev_hold[t] != key) or (t not in prev_hold and code in ("breakout", "stop")):
             hold_events.append(t)
 
@@ -408,7 +422,8 @@ def main(argv=None, price_loader=None, value_loader=None):
         print("바뀐 것이 없어 보내지 않습니다 (--always 로 강제 전송).")
         msgs = []
     else:
-        msgs = build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, len(bot) + len(held))
+        msgs = build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, len(bot) + len(held),
+                              earn=functools.lru_cache(None)(lambda t: earn_line(ns, t)))      # 메시지에 나오는 종목만 조회
     for m in msgs:
         if a.dry_run:
             print("\n" + m)
