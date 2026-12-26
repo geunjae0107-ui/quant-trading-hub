@@ -23,6 +23,7 @@ MAX_FAILS = 3                      # 연속으로 이만큼 실패하면 나머�
 SERIOUS = re.compile(r"횡령|배임|상장적격성실질심사|상장폐지|거래정지|의견거절|회생절차")
 CAUTION = re.compile(r"유상증자|유무상증자|전환사채|신주인수권부사채|감자|소송|불성실공시")
 RESOLVED = re.compile(r"거래정지(기간)?해제|회생절차(조기)?종결|상장적격성실질심사대상(여부)?제외")   # 풀린 소식은 ⛔ 대신 ⚠️
+SUBSIDIARY = re.compile(r"종속회사|자회사")             # 보유 회사 자신이 아니라 자회사에서 생긴 일
 BOND_NOT_ISSUE = re.compile(r"사채.*(취득|매도|소각)")                                           # 사채를 되사거나 파는 공시는 '발행'이 아님
 
 STATUS = {"010": "등록되지 않은 키", "011": "사용할 수 없는 키", "012": "접근이 막힌 IP", "020": "요청 한도 초과",
@@ -196,8 +197,9 @@ class DartChecker:
     @staticmethod
     def link(hit):
         mark, dt, title, no = hit
+        sub = "(자회사 공시) " if SUBSIDIARY.search(re.sub(r"\s+", "", title)) else ""
         title = title if len(title) <= 80 else title[:79] + "…"
-        return f'\n   {mark} {dt[4:6]}/{dt[6:]} <a href="{VIEW}{no}">{html.escape(title)}</a>'
+        return f'\n   {mark} {dt[4:6]}/{dt[6:]} {sub}<a href="{VIEW}{no}">{html.escape(title)}</a>'
 
     def serious(self, t):
         """⛔ 공시 목록 (최신 순) / 조회 실패면 None. 예외를 던지지 않음"""

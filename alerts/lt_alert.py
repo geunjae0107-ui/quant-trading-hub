@@ -13,6 +13,7 @@
   ③ 국내 공시 점검 — 메시지에 나오는 국내 종목·국내 보유 종목의 최근 90일 DART 공시 (표시만, 판정에는 안 씀 · dart_check.py)
      · 국내 보유 종목에 새 ⛔ 공시가 뜨면 다른 변화가 없어도 보냄 (같은 공시는 한 번만, 정정 공시도 다시 안 보냄)
 
+  · 가치 등급 🟠·🔴 종목만 새로 뜬 날은 보내지 않고 상태에만 기록합니다 (개수는 주간 요약에만).
   · 바뀐 것이 있을 때만 보냅니다 (상태는 alerts/lt_state.json에 암호 지문으로만 저장). 월요일 아침엔 바뀐 것이 없어도 주간 요약을 보냅니다.
   · 하루 한 번, 아침(06:37 KST · 미국장 마감 후)에 돌리면 국내·미국 모두 전날 마감 봉 기준이 됩니다.
 
@@ -41,7 +42,9 @@ from dart_check import DartChecker  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
 STATE_FILE = os.path.join(HERE, "lt_state.json")
-MAX_BUY_LINES = 15                 # 새 매수 타점은 최대 이 개수까지 (가치 점수 높은 순)
+MAX_BUY_LINES = 7                  # 매수 타점은 최대 이 개수까지 (가치 점수 높은 순)
+MAX_PER_SECTOR = 2                 # 같은 섹터는 최대 이 개수까지
+COUNT_ONLY = ("🟠", "🔴")          # 이 가치 등급은 이름 없이 주간 요약에 개수만 표시 (평일엔 알리지 않음)
 STATE_SLOTS = 600                  # 상태 파일의 지문 개수를 항상 이 배수로 채움 (개수로도 보유 수를 짐작하지 못하게)
 MIN_PRICE_RATIO = 0.5              # 가격을 이 비율도 못 받으면 실패로 끝냄 (잘못된 '신호 없음' 방지)
 DISC_SLOTS = 200                   # 알린 공시의 지문 개수를 항상 이 배수로 채움
@@ -275,6 +278,28 @@ def split_blocks(text):
         yield part
 
 
+def pick_buys(tickers, values, sector_of):
+    """메시지에 자세히 보여 줄 매수 타점 고르기 (표시용 · 판정은 그대로)
+    → (보여 줄 티커, {등급: 개수}, {섹터: 섹터 한도로 뺀 개수}, 최대 개수를 넘어 뺀 개수)"""
+    def key(t):                                          # 점수 높은 순. 보류(⚪)·조회 실패는 뒤로
+        v = values.get(t)
+        known = bool(v) and v[0] != "⚪" and v[1] is not None
+        return (not known, -v[1] if known else 0)
+    show, low, sectors, over, used = [], {}, {}, 0, {}
+    for t in sorted(tickers, key=key):
+        v, sec = values.get(t), sector_of(t)
+        if v and v[0] in COUNT_ONLY:
+            low[v[0]] = low.get(v[0], 0) + 1
+        elif sec not in ("", "기타") and used.get(sec, 0) >= MAX_PER_SECTOR:      # 섹터를 모르는 종목끼리는 묶지 않음
+            sectors[sec] = sectors.get(sec, 0) + 1
+        elif len(show) >= MAX_BUY_LINES:
+            over += 1
+        else:
+            show.append(t)
+            used[sec] = used.get(sec, 0) + 1
+    return show, low, sectors, over
+
+
 def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan, earn=lambda t: "", dart=None, new_disc=()):
     head = f"🌱 <b>중·장기 알림</b> · {now:%m/%d %H:%M} KST" + (" · 주간 요약" if weekly else "")
     L = [head, ""]
@@ -296,36 +321,37 @@ def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone,
         cur = cur_of(t)
         v = values.get(t)
         vtxt = f"가치 {v[0]} {v[1]}점 {v[2]}" if v and v[1] is not None else (f"가치 {v[0]} {v[2]}" if v else "가치 점수 조회 실패" if t in values else "가치 점수 조회 안 함 (한도 초과)")
-        warn = " ⛔ 가치 점수 낮음 — 탭에서 확인" if v and v[0] == "🔴" else ""
         dd = f" · 고점 대비 {info['dd']:+.0f}%" if info.get("dd") is not None else ""
         z = info.get("zone")
         ztxt = f"\n   1차 구간 {LT.fmt_px(z[0], cur)}~{LT.fmt_px(z[1], cur)} · 바닥 {LT.fmt_px(z[2], cur)}" if z else ""
-        return f"• <b>{html.escape(nm)}</b> ({short(t)}){(' · ' + html.escape(sec)) if sec else ''}{dd}\n   {vtxt}{warn}{ztxt}{earn(t)}{disc(t)}"
+        return f"• <b>{html.escape(nm)}</b> ({short(t)}){(' · ' + html.escape(sec)) if sec else ''}{dd}\n   {vtxt}{ztxt}{earn(t)}{disc(t)}"
 
-    def vkey(t):
-        v = values.get(t)
-        order = {"🟢": 0, "🟡": 1, "🟠": 2, "⚪": 3, "🔴": 4}
-        return (order.get(v[0], 3) if v else 3, -(v[1] or 0) if v else 0)
-
-    show = sorted(all_buys, key=vkey) if weekly else sorted(new_buys, key=vkey)
+    buys = list(all_buys) if weekly else list(new_buys)
+    show, low, sectors, over = pick_buys(buys, values, lambda t: uni.get(t, (t, ""))[1])
     title = "📉→✅ 분할 매수 유효 종목 (전체)" if weekly else "🆕 새 매수 타점 (바닥 분석 ✅ 로 바뀜)"
-    if show:
-        L.append(f"<b>{title}</b> {len(show)}개")
-        L += [buy_line(t) for t in show[:MAX_BUY_LINES]]
-        if len(show) > MAX_BUY_LINES:
-            L.append(f"  … 외 {len(show) - MAX_BUY_LINES}개")
+    if buys:
+        L.append(f"<b>{title}</b> {len(buys)}개")
+        L += [buy_line(t) for t in show]
+        if sectors:
+            L.append("➕ 같은 섹터 더: " + html.escape(" · ".join(f"{sec} {n}개" for sec, n in sectors.items())))
+        if over:
+            L.append(f"➕ 그 밖에 {over}개")
+        if low:
+            L.append("가치 점수 낮음: " + " · ".join(f"{g} {low[g]}개" for g in COUNT_ONLY if g in low))
         L.append("")
     elif weekly:
         L += ["<b>📉→✅ 분할 매수 유효 종목</b>: 지금은 없어요", ""]
     if gone and not weekly:
         names = [f"{uni.get(t, (t,))[0]}({short(t)})" for t in sorted(gone)][:10]
         L += [f"➖ 신호 꺼짐: {html.escape(', '.join(names))}" + (" 외" if len(gone) > 10 else ""), ""]
-    L.append(f"<i>대상 {n_scan}종목 · {html.escape(' / '.join(notes))}</i>")
-    if hold_lines or show:
-        L.append("<i>실적일은 야후 예상일이라 바뀔 수 있어요 (미국은 현지 날짜). 국내는 잠정실적이 더 일찍 나올 수 있어요.</i>")
-    if dart and dart.note():
-        L.append(f"<i>{html.escape(dart.note())}</i>")
-    L.append("<i>바닥 분석 ✅ = 🌱 장기 투자 탭의 '분할 매수 유효' · 가치 점수는 판단 보조이며 백테스트로 검증된 신호가 아닙니다. 주문 전 앱에서 차트 확인.</i>")
+    if weekly:                                           # 자세한 설명은 주간 요약에만
+        L.append(f"<i>대상 {n_scan}종목 · {html.escape(' / '.join(notes))}</i>")
+        if hold_lines or show:
+            L.append("<i>실적일은 야후 예상일이라 바뀔 수 있어요 (미국은 현지 날짜). 국내는 잠정실적이 더 일찍 나올 수 있어요.</i>")
+        if dart and dart.note():
+            L.append(f"<i>{html.escape(dart.note())}</i>")
+        L.append("<i>바닥 분석 ✅ = 🌱 장기 투자 탭의 '분할 매수 유효' · 가치 점수는 판단 보조이며 백테스트로 검증된 신호가 아닙니다.</i>")
+    L.append("<i>참고용 · 주문 전 앱에서 확인</i>")
     text = "\n".join(L)
     msgs, cur = [], ""
     for block in split_blocks(text):
@@ -480,6 +506,9 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
     for t in value_order(want):
         values[t] = (value_loader or (lambda x: value_of(LT, x)))(t)
     print(f"바닥 분석 {len(bot)}종목 · 분할 매수 유효 {len(all_buys)} · 새로 {len(new_buys)} · 꺼짐 {len(gone)} · 보유 변화 {len(hold_events)} · 새 심각 공시 {len(new_disc)}")
+
+    if not weekly:                         # 🟠·🔴 는 평일에 알리지 않음. 상태(buys_now)에는 그대로 남아 다음 날 다시 잡히지 않음
+        new_buys = [t for t in new_buys if not (values.get(t) and values[t][0] in COUNT_ONLY)]
 
     if not (weekly or new_buys or gone or hold_events or bad_lines or new_disc):
         print("바뀐 것이 없어 보내지 않습니다 (--always 로 강제 전송).")
