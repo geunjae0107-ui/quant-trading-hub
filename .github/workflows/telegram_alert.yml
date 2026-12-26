@@ -3,7 +3,7 @@
 #  - 월요일 아침: 주간 요약
 #  UTC 일~금 21:37 = 한국 월~토 06:37. 미국장 마감(한국 06:00, 서머타임 05:00) + 확정 여유 20분 뒤라 전날 종가 기준입니다.
 #  06:20(KST)보다 앞당기면 겨울에 전날 미국 종가가 빠집니다. GitHub 예약 실행은 몇 시간 늦어질 수 있습니다.
-#  필요: 저장소 Settings → Secrets and variables → Actions → TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, HOLDINGS
+#  필요: 저장소 Settings → Secrets and variables → Actions → TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, HOLDINGS, DART_API_KEY(국내 공시)
 #  저장소가 공개라 로그에는 성공·실패만, 상태 파일에는 암호 지문만 남습니다 (alerts/lt_alert.py).
 name: lt-alert
 
@@ -51,6 +51,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HOLDINGS: ${{ secrets.HOLDINGS }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
         run: python alerts/lt_alert.py --app app.py ${{ inputs.always && '--always' || '' }}
 
       - name: Save alert state

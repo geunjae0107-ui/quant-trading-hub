@@ -10,12 +10,15 @@
      · 대상: 앱의 full_universe() 목록 = 바닥 흔적 찾기와 같음 (섹터당 최대 10개) + watch.txt (--basic 이면 앱 기본 종목만)
      · ETF·코인·보유 종목은 빠짐
 
+  ③ 국내 공시 점검 — 메시지에 나오는 국내 종목·국내 보유 종목의 최근 90일 DART 공시 (표시만, 판정에는 안 씀 · dart_check.py)
+
   · 바뀐 것이 있을 때만 보냅니다 (상태는 alerts/lt_state.json에 암호 지문으로만 저장). 월요일 아침엔 바뀐 것이 없어도 주간 요약을 보냅니다.
   · 하루 한 번, 아침(06:37 KST · 미국장 마감 후)에 돌리면 국내·미국 모두 전날 마감 봉 기준이 됩니다.
 
   · 개인정보: 저장소가 공개라 Actions 로그에는 성공·실패만 남깁니다. 보유 종목·평단·수량·메시지는 로그에도 상태 파일에도 안 남깁니다.
 
-환경 변수: TELEGRAM_TOKEN (봇 토큰) · TELEGRAM_CHAT_ID (내 채팅 ID) · HOLDINGS (보유 목록, 없으면 holdings.txt) — 값은 파일에 적지 마세요
+환경 변수: TELEGRAM_TOKEN (봇 토큰) · TELEGRAM_CHAT_ID (내 채팅 ID) · HOLDINGS (보유 목록, 없으면 holdings.txt)
+          DART_API_KEY (국내 공시 점검, 없으면 '공시 확인 안 됨'으로 표시) — 값은 파일에 적지 마세요
 보유 목록 한 줄: 티커  첫매수일  평단  수량  [기준전고점|자동]  [절반]   예) AAPL 2026-01-02 200 3 자동
 실행:
   python alerts/lt_alert.py --dry-run          # 보내지 않고 화면에만 (상태도 저장 안 함)
@@ -33,6 +36,7 @@ if hasattr(sys.stdout, "reconfigure"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from telegram_alert import load_engine, tg_send, tg_chat_id, MAX_LEN  # noqa: E402  (앱 엔진 불러오기·전송은 기존 코드 재사용)
+from dart_check import DartChecker  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
 STATE_FILE = os.path.join(HERE, "lt_state.json")
@@ -254,12 +258,26 @@ def scan_bottoms(LT, prices, uni):
 
 
 # ───────────────────────── 메시지 ─────────────────────────
-def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan, earn=lambda t: ""):
+def split_blocks(text):
+    """빈 줄로 나눈 덩어리. 한 메시지보다 긴 덩어리는 종목 사이에서 더 나눔 (들여쓴 줄은 앞 종목에 붙여 둠)"""
+    for block in text.split("\n\n"):
+        part = ""
+        for item in re.split(r"\n(?! )", block):
+            if part and len(part) + len(item) + 1 > MAX_LEN:
+                yield part
+                part = item
+            else:
+                part = (part + "\n" + item) if part else item
+        yield part
+
+
+def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan, earn=lambda t: "", dart=None):
     head = f"🌱 <b>중·장기 알림</b> · {now:%m/%d %H:%M} KST" + (" · 주간 요약" if weekly else "")
     L = [head, ""]
+    disc = dart.line if dart else (lambda t: "")         # 국내 공시 (표시 전용)
     if hold_lines:
         L.append("<b>📦 보유 종목</b>" + ("" if weekly or not hold_events else " — 변화 있음"))
-        L += [line + (earn(t) if t else "") for t, line in hold_lines]
+        L += [line + (earn(t) + disc(t) if t else "") for t, line in hold_lines]
         L.append("")
 
     def buy_line(t):
@@ -272,7 +290,7 @@ def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone,
         dd = f" · 고점 대비 {info['dd']:+.0f}%" if info.get("dd") is not None else ""
         z = info.get("zone")
         ztxt = f"\n   1차 구간 {LT.fmt_px(z[0], cur)}~{LT.fmt_px(z[1], cur)} · 바닥 {LT.fmt_px(z[2], cur)}" if z else ""
-        return f"• <b>{html.escape(nm)}</b> ({short(t)}){(' · ' + html.escape(sec)) if sec else ''}{dd}\n   {vtxt}{warn}{ztxt}{earn(t)}"
+        return f"• <b>{html.escape(nm)}</b> ({short(t)}){(' · ' + html.escape(sec)) if sec else ''}{dd}\n   {vtxt}{warn}{ztxt}{earn(t)}{disc(t)}"
 
     def vkey(t):
         v = values.get(t)
@@ -295,10 +313,12 @@ def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone,
     L.append(f"<i>대상 {n_scan}종목 · {html.escape(' / '.join(notes))}</i>")
     if hold_lines or show:
         L.append("<i>실적일은 야후 예상일이라 바뀔 수 있어요 (미국은 현지 날짜). 국내는 잠정실적이 더 일찍 나올 수 있어요.</i>")
+    if dart and dart.note():
+        L.append(f"<i>{html.escape(dart.note())}</i>")
     L.append("<i>바닥 분석 ✅ = 🌱 장기 투자 탭의 '분할 매수 유효' · 가치 점수는 판단 보조이며 백테스트로 검증된 신호가 아닙니다. 주문 전 앱에서 차트 확인.</i>")
     text = "\n".join(L)
     msgs, cur = [], ""
-    for block in text.split("\n\n"):
+    for block in split_blocks(text):
         if len(cur) + len(block) + 2 > MAX_LEN:
             msgs.append(cur)
             cur = ""
@@ -333,7 +353,7 @@ def in_ci():
     return os.environ.get("GITHUB_ACTIONS") == "true"
 
 
-def main(argv=None, price_loader=None, value_loader=None):
+def main(argv=None, price_loader=None, value_loader=None, dart=None):
     ap = argparse.ArgumentParser(description="🌱 중·장기 텔레그램 알림")
     ap.add_argument("--app", default=os.path.join(HERE, "..", "app.py"))
     ap.add_argument("--dry-run", action="store_true", help="보내지 않고 화면에만 (상태 저장 안 함)")
@@ -423,7 +443,8 @@ def main(argv=None, price_loader=None, value_loader=None):
         msgs = []
     else:
         msgs = build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, len(bot) + len(held),
-                              earn=functools.lru_cache(None)(lambda t: earn_line(ns, t)))      # 메시지에 나오는 종목만 조회
+                              earn=functools.lru_cache(None)(lambda t: earn_line(ns, t)),      # 메시지에 나오는 종목만 조회
+                              dart=dart or DartChecker(now))
     for m in msgs:
         if a.dry_run:
             print("\n" + m)

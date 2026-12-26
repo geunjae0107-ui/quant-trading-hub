@@ -30,9 +30,10 @@
 | `app.py` | 앱 전체 (9,000줄 이상) |
 | `requirements.txt` | 필요한 패키지 (버전 고정 없음) |
 | `alerts/lt_alert.py` | 중·장기 알림 (보유 종목 + 새 분할 매수 타점). GitHub Actions가 실행 |
+| `alerts/dart_check.py` | 알림에 붙는 국내 공시 점검 (DART, 표시 전용). 요청 주소에 키가 들어가므로 통신 오류 원문을 출력하지 않음 |
 | `alerts/telegram_alert.py` | 예전 스윙 알림. `lt_alert.py`가 엔진 불러오기와 전송 기능을 가져다 쓰므로 지우지 않음 |
 | `alerts/alert_run.bat` | 예전 스윙 알림을 PC에서 실행 |
-| `.github/workflows/telegram_alert.yml` | 월~토 아침 06:37(KST) 중·장기 알림 (월요일은 주간 요약). 토큰과 보유 종목(`HOLDINGS`)은 GitHub Secrets에서만 읽음 |
+| `.github/workflows/telegram_alert.yml` | 월~토 아침 06:37(KST) 중·장기 알림 (월요일은 주간 요약). 토큰, 보유 종목(`HOLDINGS`), DART 키(`DART_API_KEY`)는 GitHub Secrets에서만 읽음 |
 | `.streamlit/config.toml` | Streamlit 설정 |
 
 ## app.py 읽는 법
