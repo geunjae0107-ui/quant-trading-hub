@@ -11,6 +11,7 @@
      · ETF·코인·보유 종목은 빠짐
 
   ③ 국내 공시 점검 — 메시지에 나오는 국내 종목·국내 보유 종목의 최근 90일 DART 공시 (표시만, 판정에는 안 씀 · dart_check.py)
+     · 국내 보유 종목에 새 ⛔ 공시가 뜨면 다른 변화가 없어도 보냄 (같은 공시는 한 번만, 정정 공시도 다시 안 보냄)
 
   · 바뀐 것이 있을 때만 보냅니다 (상태는 alerts/lt_state.json에 암호 지문으로만 저장). 월요일 아침엔 바뀐 것이 없어도 주간 요약을 보냅니다.
   · 하루 한 번, 아침(06:37 KST · 미국장 마감 후)에 돌리면 국내·미국 모두 전날 마감 봉 기준이 됩니다.
@@ -43,6 +44,9 @@ STATE_FILE = os.path.join(HERE, "lt_state.json")
 MAX_BUY_LINES = 15                 # 새 매수 타점은 최대 이 개수까지 (가치 점수 높은 순)
 STATE_SLOTS = 600                  # 상태 파일의 지문 개수를 항상 이 배수로 채움 (개수로도 보유 수를 짐작하지 못하게)
 MIN_PRICE_RATIO = 0.5              # 가격을 이 비율도 못 받으면 실패로 끝냄 (잘못된 '신호 없음' 방지)
+DISC_SLOTS = 200                   # 알린 공시의 지문 개수를 항상 이 배수로 채움
+DISC_KEEP = 90                     # 조회 실패 때 이어 두는 이전 공시 지문 묶음의 최대 개수 (공시 조회 기간 90일보다 오래 감)
+MAX_NEW_DISC = 10                  # 새 심각 공시는 종목당 최대 이 개수까지 표시
 HOLD_CODES = ("nodata", "nopeak", "stop", "hold_half", "breakout", "below")
 VALUE_CHECK_MAX = 60               # 가치 점수를 조회할 최대 종목 수 (넘으면 국내·미국을 번갈아 조회)
 
@@ -271,10 +275,16 @@ def split_blocks(text):
         yield part
 
 
-def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan, earn=lambda t: "", dart=None):
+def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, n_scan, earn=lambda t: "", dart=None, new_disc=()):
     head = f"🌱 <b>중·장기 알림</b> · {now:%m/%d %H:%M} KST" + (" · 주간 요약" if weekly else "")
     L = [head, ""]
     disc = dart.line if dart else (lambda t: "")         # 국내 공시 (표시 전용)
+    if new_disc:
+        L.append("<b>🚨 새로 확인된 심각 공시 (보유 종목)</b>")
+        for t, hits in new_disc:
+            L.append(f"⛔ <b>{html.escape(uni.get(t, (t,))[0])}</b> ({short(t)})" + "".join(dart.link(h) for h in hits[:MAX_NEW_DISC])
+                     + (f"\n   … 외 {len(hits) - MAX_NEW_DISC}건" if len(hits) > MAX_NEW_DISC else ""))
+        L.append("")
     if hold_lines:
         L.append("<b>📦 보유 종목</b>" + ("" if weekly or not hold_events else " — 변화 있음"))
         L += [line + (earn(t) + disc(t) if t else "") for t, line in hold_lines]
@@ -341,12 +351,41 @@ def fingerprint(key, salt, item):
     return hmac.new(key.encode(), f"{salt}|{item}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def pack_state(key, items):
+def pack_state(key, items, slots=STATE_SLOTS):
     """상태 → 섞인 지문 목록. 빈자리는 난수로 채우고, 실행마다 salt가 달라 이전 상태와 비교할 수도 없음"""
     salt = secrets.token_hex(16)
     marks = [fingerprint(key, salt, x) for x in items]
-    marks += [secrets.token_hex(16) for _ in range(-len(marks) % STATE_SLOTS)]
+    marks += [secrets.token_hex(16) for _ in range(-len(marks) % slots)]
     return dict(v=1, salt=salt, marks=sorted(marks))
+
+
+def disc_items(t, hit):
+    """공시 하나를 기억하는 이름 2개: 접수번호, 종목+제목('[기재정정]' 같은 머리말 제외)"""
+    return f"disc|{hit[3]}", f"disc-title|{t}|{re.sub(r'^(\[[^]]*\]\s*)+', '', hit[2])}"
+
+
+def check_disclosures(key, old, tickers, dart):
+    """국내 보유 종목의 ⛔ 공시 중 아직 안 알린 것 → ([(티커, [공시])], 저장할 지문 묶음)
+    지문만으로는 어떤 공시인지 되돌릴 수 없으므로, 조회에 실패한 종목이 있으면 이전 묶음을 그대로 이어 둠 (다음에 또 알리지 않게)"""
+    seen = lambda item: any(fingerprint(key, o["salt"], item) in o["marks"] for o in old)  # noqa: E731
+    new, items, listed, failed = [], [], set(), False
+    for t in tickers:
+        hits = dart.serious(t)
+        if hits is None:
+            failed = True
+            continue
+        fresh = []
+        for h in hits:
+            no, title = disc_items(t, h)
+            items += [no, title]
+            known = seen(no) or (h[2].startswith("[") and seen(title))      # 정정 공시는 접수번호가 새로 나오므로 제목으로 확인
+            if not known and h[3] not in listed:
+                listed.add(h[3])
+                fresh.append(h)
+        if fresh:
+            new.append((t, fresh))
+    keep = [pack_state(key, items or [secrets.token_hex(16)], DISC_SLOTS)]      # 심각 공시가 없어도 같은 개수로 채움 (있는지 짐작하지 못하게)
+    return new, (old + keep)[-DISC_KEEP:] if failed else keep
 
 
 def in_ci():
@@ -422,6 +461,10 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
         if (t in prev_hold and prev_hold[t] != key) or (t not in prev_hold and code in ("breakout", "stop")):
             hold_events.append(t)
 
+    # ③ 국내 보유 종목의 새 ⛔ 공시 (알림을 보낼지에만 씀, 판정에는 안 씀)
+    dart = dart or DartChecker(now)
+    new_disc, disc_state = check_disclosures(skey, state.get("disc", []), [t for t in dict.fromkeys(h["ticker"] for h in holds) if cur_of(t) == "KRW"], dart)
+
     # ② 매수 타점
     scan = scan_bottoms(LT, prices, {t: uni[t] for t in public})
     prev_all = {t for t in public if seen(f"buy|{t}")}
@@ -436,15 +479,15 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
     values = {}
     for t in value_order(want):
         values[t] = (value_loader or (lambda x: value_of(LT, x)))(t)
-    print(f"바닥 분석 {len(bot)}종목 · 분할 매수 유효 {len(all_buys)} · 새로 {len(new_buys)} · 꺼짐 {len(gone)} · 보유 변화 {len(hold_events)}")
+    print(f"바닥 분석 {len(bot)}종목 · 분할 매수 유효 {len(all_buys)} · 새로 {len(new_buys)} · 꺼짐 {len(gone)} · 보유 변화 {len(hold_events)} · 새 심각 공시 {len(new_disc)}")
 
-    if not (weekly or new_buys or gone or hold_events or bad_lines):
+    if not (weekly or new_buys or gone or hold_events or bad_lines or new_disc):
         print("바뀐 것이 없어 보내지 않습니다 (--always 로 강제 전송).")
         msgs = []
     else:
         msgs = build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, len(bot) + len(held),
                               earn=functools.lru_cache(None)(lambda t: earn_line(ns, t)),      # 메시지에 나오는 종목만 조회
-                              dart=dart or DartChecker(now))
+                              dart=dart, new_disc=new_disc)
     for m in msgs:
         if a.dry_run:
             print("\n" + m)
@@ -454,7 +497,7 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
     if not a.dry_run:
         items = [f"buy|{t}" for t in buys_now] + [f"hold|{t}|{k}" for t, k in hold_now.items()]
         with open(a.state, "w", encoding="utf-8") as f:
-            json.dump(pack_state(token, items), f)
+            json.dump(dict(pack_state(token, items), disc=disc_state), f)
         print(f"\n전송 {len(msgs)}개 · 상태 저장 ({os.path.basename(a.state)})")
     return msgs
 

@@ -60,6 +60,7 @@ class DartChecker:
         self._corps, self._dead, self._fails = None, False, 0
         self._deadline = None
         self._memo = {}
+        self._hits = {}                     # 조회에 성공한 종목만 담김
 
     def __repr__(self):
         return "<DartChecker>"
@@ -178,6 +179,7 @@ class DartChecker:
             if self._fails >= MAX_FAILS or not self._key:
                 self._dead = True
             return fail
+        self._hits[t] = hits or []
         if hits is None:
             return fail + " (DART 회사 목록에 없음)"
         if not hits:
@@ -185,12 +187,23 @@ class DartChecker:
         n = sum(h[0] == "⛔" for h in hits)
         cnt = " · ".join(x for x in (f"⛔ 심각 {n}건" if n else "", f"⚠️ 주의 {len(hits) - n}건" if len(hits) > n else "") if x)
         out = f"\n   📋 공시 {cnt}"
-        for mark, dt, title, no in hits[:MAX_SHOW]:
-            title = title if len(title) <= 80 else title[:79] + "…"
-            out += f'\n   {mark} {dt[4:6]}/{dt[6:]} <a href="{VIEW}{no}">{html.escape(title)}</a>'
+        for h in hits[:MAX_SHOW]:
+            out += self.link(h)
         if len(hits) > MAX_SHOW:
             out += f"\n   … 외 {len(hits) - MAX_SHOW}건"
         return out
+
+    @staticmethod
+    def link(hit):
+        mark, dt, title, no = hit
+        title = title if len(title) <= 80 else title[:79] + "…"
+        return f'\n   {mark} {dt[4:6]}/{dt[6:]} <a href="{VIEW}{no}">{html.escape(title)}</a>'
+
+    def serious(self, t):
+        """⛔ 공시 목록 (최신 순) / 조회 실패면 None. 예외를 던지지 않음"""
+        self.line(t)
+        hits = self._hits.get(t)
+        return None if hits is None else [h for h in hits if h[0] == "⛔"]
 
     def note(self):
         """메시지 맨 아래 안내 한 줄 (국내 종목을 하나도 안 봤으면 빈칸)"""
