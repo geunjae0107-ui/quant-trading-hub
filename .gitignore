@@ -8,3 +8,7 @@ __pycache__/
 # 비밀번호 · 토큰 · API 키 (절대 GitHub에 올리지 않음)
 .streamlit/secrets.toml
 .env
+
+# 보유 종목과 알림 상태 (저장소가 공개라 올리지 않음 · Actions는 HOLDINGS Secret 사용)
+alerts/holdings.txt
+alerts/lt_state.json

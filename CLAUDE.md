@@ -29,9 +29,10 @@
 |---|---|
 | `app.py` | 앱 전체 (9,000줄 이상) |
 | `requirements.txt` | 필요한 패키지 (버전 고정 없음) |
-| `alerts/telegram_alert.py` | `app.py`의 엔진을 불러와 1차 매수 신호를 텔레그램으로 보냄 |
-| `alerts/alert_run.bat` | 위 알림을 PC에서 실행 |
-| `.github/workflows/telegram_alert.yml` | 평일 아침·저녁 자동 알림. 토큰은 GitHub Secrets에서만 읽음 |
+| `alerts/lt_alert.py` | 중·장기 알림 (보유 종목 + 새 분할 매수 타점). GitHub Actions가 실행 |
+| `alerts/telegram_alert.py` | 예전 스윙 알림. `lt_alert.py`가 엔진 불러오기와 전송 기능을 가져다 쓰므로 지우지 않음 |
+| `alerts/alert_run.bat` | 예전 스윙 알림을 PC에서 실행 |
+| `.github/workflows/telegram_alert.yml` | 월~토 아침 07:30(KST) 중·장기 알림 (월요일은 주간 요약). 토큰과 보유 종목(`HOLDINGS`)은 GitHub Secrets에서만 읽음 |
 | `.streamlit/config.toml` | Streamlit 설정 |
 
 ## app.py 읽는 법
@@ -63,6 +64,7 @@ grep -nE '^(def|class) ' app.py
 
 ### 고칠 때 조심할 점
 
+- **저장소가 공개다.** 보유 종목·평단·수량·알림 내용이 파일, Actions 로그, 상태 파일에 남지 않게 한다. `lt_alert.py`의 `cli()`(로그 차단)와 `pack_state()`(암호 지문)를 유지한다.
 - 장기 투자 엔진은 일반 코드가 아니라 **문자열(`_LT_SRC`) 안의 코드**다. 그래서 편집기나 문법 검사가 오류를 잡지 못한다.
 - `# 사이드바 네비게이션` 구분선을 지우거나 바꾸면 안 된다. 텔레그램 알림이 이 줄 앞까지만 잘라서 실행한다.
 - 같은 이름의 함수가 앱과 `_LT_SRC` 안에 따로 있을 수 있다 (예: `_num`).
