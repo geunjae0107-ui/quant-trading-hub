@@ -32,7 +32,7 @@
 | `alerts/lt_alert.py` | 중·장기 알림 (보유 종목 + 새 분할 매수 타점). GitHub Actions가 실행 |
 | `alerts/telegram_alert.py` | 예전 스윙 알림. `lt_alert.py`가 엔진 불러오기와 전송 기능을 가져다 쓰므로 지우지 않음 |
 | `alerts/alert_run.bat` | 예전 스윙 알림을 PC에서 실행 |
-| `.github/workflows/telegram_alert.yml` | 월~토 아침 07:30(KST) 중·장기 알림 (월요일은 주간 요약). 토큰과 보유 종목(`HOLDINGS`)은 GitHub Secrets에서만 읽음 |
+| `.github/workflows/telegram_alert.yml` | 월~토 아침 06:37(KST) 중·장기 알림 (월요일은 주간 요약). 토큰과 보유 종목(`HOLDINGS`)은 GitHub Secrets에서만 읽음 |
 | `.streamlit/config.toml` | Streamlit 설정 |
 
 ## app.py 읽는 법

@@ -1,14 +1,15 @@
-# 중·장기 텔레그램 알림 (하루 한 번, 아침 07:30 KST = 전날 22:30 UTC)
+# 중·장기 텔레그램 알림 (하루 한 번, 아침 06:37 KST = 전날 21:37 UTC)
 #  - 화~토 아침: 전날 미국장까지 마감된 결과 (토요일 = 미국 금요일 장)
 #  - 월요일 아침: 주간 요약
-#  UTC 일~금 22:30 = 한국 월~토 07:30. GitHub 예약 실행은 보통 5~30분 늦게 시작할 수 있습니다.
+#  UTC 일~금 21:37 = 한국 월~토 06:37. 미국장 마감(한국 06:00, 서머타임 05:00) + 확정 여유 20분 뒤라 전날 종가 기준입니다.
+#  06:20(KST)보다 앞당기면 겨울에 전날 미국 종가가 빠집니다. GitHub 예약 실행은 몇 시간 늦어질 수 있습니다.
 #  필요: 저장소 Settings → Secrets and variables → Actions → TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, HOLDINGS
 #  저장소가 공개라 로그에는 성공·실패만, 상태 파일에는 암호 지문만 남습니다 (alerts/lt_alert.py).
 name: lt-alert
 
 on:
   schedule:
-    - cron: "30 22 * * 0-5"
+    - cron: "37 21 * * 0-5"
   workflow_dispatch:             # Actions 탭에서 'Run workflow'로 바로 테스트
     inputs:
       always:
