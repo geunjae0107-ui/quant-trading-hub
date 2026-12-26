@@ -13,14 +13,18 @@
   ③ 국내 공시 점검 — 메시지에 나오는 국내 종목·국내 보유 종목의 최근 90일 DART 공시 (표시만, 판정에는 안 씀 · dart_check.py)
      · 국내 보유 종목에 새 ⛔ 공시가 뜨면 다른 변화가 없어도 보냄 (같은 공시는 한 번만, 정정 공시도 다시 안 보냄)
 
+  ④ 뉴스 점검 — 메시지에 나오는 매수 타점·보유 종목의 최근 30일 뉴스를 제미나이로 요약해 따로 보냄 (표시만 · news_check.py)
+
   · 가치 등급 🟠·🔴 종목만 새로 뜬 날은 보내지 않고 상태에만 기록합니다 (개수는 주간 요약에만).
+    메시지에 이름이 나온 적 없는 🟠·🔴 종목은 '신호 꺼짐'에도 나오지 않습니다.
   · 바뀐 것이 있을 때만 보냅니다 (상태는 alerts/lt_state.json에 암호 지문으로만 저장). 월요일 아침엔 바뀐 것이 없어도 주간 요약을 보냅니다.
   · 하루 한 번, 아침(06:37 KST · 미국장 마감 후)에 돌리면 국내·미국 모두 전날 마감 봉 기준이 됩니다.
 
   · 개인정보: 저장소가 공개라 Actions 로그에는 성공·실패만 남깁니다. 보유 종목·평단·수량·메시지는 로그에도 상태 파일에도 안 남깁니다.
 
 환경 변수: TELEGRAM_TOKEN (봇 토큰) · TELEGRAM_CHAT_ID (내 채팅 ID) · HOLDINGS (보유 목록, 없으면 holdings.txt)
-          DART_API_KEY (국내 공시 점검, 없으면 '공시 확인 안 됨'으로 표시) — 값은 파일에 적지 마세요
+          DART_API_KEY (국내 공시 점검, 없으면 '공시 확인 안 됨'으로 표시)
+          GEMINI_API_KEY (뉴스 점검, 없으면 '뉴스 확인 안 됨'으로 표시) — 값은 파일에 적지 마세요
 보유 목록 한 줄: 티커  첫매수일  평단  수량  [기준전고점|자동]  [절반]   예) AAPL 2026-01-02 200 3 자동
 실행:
   python alerts/lt_alert.py --dry-run          # 보내지 않고 화면에만 (상태도 저장 안 함)
@@ -39,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from telegram_alert import load_engine, tg_send, tg_chat_id, MAX_LEN  # noqa: E402  (앱 엔진 불러오기·전송은 기존 코드 재사용)
 from dart_check import DartChecker  # noqa: E402
+from news_check import NewsChecker, MAX_CALLS as NEWS_CALLS  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
 STATE_FILE = os.path.join(HERE, "lt_state.json")
@@ -221,6 +226,15 @@ def value_of(LT, t):
         return None
 
 
+def company_name(t):
+    """앱 목록에 없는 종목의 공개된 회사 이름 (보유 목록의 메모는 개인 내용일 수 있어 밖으로 보내지 않음)"""
+    try:
+        import yfinance as yf
+        return str(yf.Ticker(t).info.get("shortName") or t)
+    except Exception:
+        return t
+
+
 def earn_line(ns, t):
     """다음 실적 발표일 한 줄 (표시 전용 · 앱의 장기 투자 탭과 같은 함수). 코인은 빈칸"""
     if str(t).upper().endswith(("-USD", "-KRW")):
@@ -352,7 +366,11 @@ def build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone,
             L.append(f"<i>{html.escape(dart.note())}</i>")
         L.append("<i>바닥 분석 ✅ = 🌱 장기 투자 탭의 '분할 매수 유효' · 가치 점수는 판단 보조이며 백테스트로 검증된 신호가 아닙니다.</i>")
     L.append("<i>참고용 · 주문 전 앱에서 확인</i>")
-    text = "\n".join(L)
+    return pack_messages("\n".join(L))
+
+
+def pack_messages(text):
+    """긴 글을 텔레그램 한 메시지 길이에 맞게 나눔"""
     msgs, cur = [], ""
     for block in split_blocks(text):
         if len(cur) + len(block) + 2 > MAX_LEN:
@@ -370,6 +388,13 @@ def load_state(path):
         return json.load(open(path, encoding="utf-8"))
     except Exception:
         return {}
+
+
+def save_state(path, state):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, path)                  # 쓰다가 멈춰도 이전 상태가 깨지지 않게
 
 
 def fingerprint(key, salt, item):
@@ -414,11 +439,61 @@ def check_disclosures(key, old, tickers, dart):
     return new, (old + keep)[-DISC_KEEP:] if failed else keep
 
 
+def drop_quiet(gone, told, low, grade_of):
+    """'신호 꺼짐'에서 뺄 종목 빼기: 메시지에 이름이 나온 적 없고 가치 등급이 🟠·🔴 인 종목
+    기록이 없으면 (예전 상태 파일, 섹터·개수 한도로 이름이 빠진 종목) 지금 등급으로 확인"""
+    out = []
+    for i, t in enumerate(gone):
+        if t not in told:
+            if t in low:
+                continue
+            v = grade_of(t) if i < VALUE_CHECK_MAX else None
+            if v and v[0] in COUNT_ONLY:
+                continue
+        out.append(t)
+    return out
+
+
+def news_reserver(path, key, day):
+    """제미나이 호출을 하루 NEWS_CALLS회로 묶음. 부르기 전에 상태 파일에 지문으로 먼저 적음 (같은 날 다시 실행해도 이어서 셈)"""
+    item = lambda i: f"news|{day}|{i}"  # noqa: E731
+
+    def reserve():
+        state = load_state(path)
+        old = state.get("news") or {}
+        used = sum(fingerprint(key, old.get("salt", ""), item(i)) in old.get("marks", []) for i in range(NEWS_CALLS))
+        if used >= NEWS_CALLS:
+            return False
+        state["news"] = pack_state(key, [item(i) for i in range(used + 1)], NEWS_CALLS)
+        save_state(path, state)
+        return True
+    return reserve
+
+
+def send_news(a, now, token, chat, skey, uni, public, shown, held, news=None):
+    """매수 타점 먼저, 그다음 보유 종목(변화 있는 것부터) 순으로 하루 한도까지. 밖으로는 회사 이름과 티커만 나감"""
+    if a.dry_run and news is None:         # 상태를 저장하지 않아 하루 횟수를 셀 수 없으므로 부르지 않음
+        print("\n(미리보기에서는 제미나이 뉴스 점검을 하지 않습니다)")
+        return []
+    ts = list(dict.fromkeys(list(shown) + list(held)))
+    ts = sorted(ts[:NEWS_CALLS]) + ts[NEWS_CALLS:]       # 묻는 순서로 보유 종목을 짐작하지 못하게 섞음
+    named = [(uni[t][0] if t in public and uni[t][0] != t else company_name(t), t) for t in ts]
+    text = (news or NewsChecker(now)).text(named, (lambda: True) if a.dry_run else news_reserver(a.state, skey, f"{now:%Y-%m-%d}"))
+    msgs = pack_messages(text) if text else []
+    for m in msgs:
+        if a.dry_run:
+            print("\n" + m)
+        else:
+            tg_send(token, chat, m)
+            time.sleep(1)
+    return msgs
+
+
 def in_ci():
     return os.environ.get("GITHUB_ACTIONS") == "true"
 
 
-def main(argv=None, price_loader=None, value_loader=None, dart=None):
+def main(argv=None, price_loader=None, value_loader=None, dart=None, news=None):
     ap = argparse.ArgumentParser(description="🌱 중·장기 텔레그램 알림")
     ap.add_argument("--app", default=os.path.join(HERE, "..", "app.py"))
     ap.add_argument("--dry-run", action="store_true", help="보내지 않고 화면에만 (상태 저장 안 함)")
@@ -502,9 +577,12 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
     gone = [t for t in prev_buys if t in bot and t not in all_buys]
     weekly = a.always or now.weekday() == 0
     want = (list(all_buys) if weekly else new_buys)
-    values = {}
+    values, grade_of = {}, value_loader or (lambda x: value_of(LT, x))
     for t in value_order(want):
-        values[t] = (value_loader or (lambda x: value_of(LT, x)))(t)
+        values[t] = grade_of(t)
+    told, low = {t for t in public if seen(f"told|{t}")}, {t for t in public if seen(f"low|{t}")}     # 이름을 알린 종목, 🟠·🔴 였던 종목
+    if not weekly:                         # 주간 요약에는 '신호 꺼짐'이 없음
+        gone = drop_quiet(gone, told, low, grade_of)
     print(f"바닥 분석 {len(bot)}종목 · 분할 매수 유효 {len(all_buys)} · 새로 {len(new_buys)} · 꺼짐 {len(gone)} · 보유 변화 {len(hold_events)} · 새 심각 공시 {len(new_disc)}")
 
     if not weekly:                         # 🟠·🔴 는 평일에 알리지 않음. 상태(buys_now)에는 그대로 남아 다음 날 다시 잡히지 않음
@@ -512,8 +590,9 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
 
     if not (weekly or new_buys or gone or hold_events or bad_lines or new_disc):
         print("바뀐 것이 없어 보내지 않습니다 (--always 로 강제 전송).")
-        msgs = []
+        msgs, shown = [], []
     else:
+        shown = pick_buys(list(all_buys) if weekly else new_buys, values, lambda t: uni.get(t, (t, ""))[1])[0]      # 메시지에 이름이 나오는 매수 타점
         msgs = build_messages(LT, now, uni, notes, hold_lines, hold_events, new_buys, gone, all_buys, values, weekly, len(bot) + len(held),
                               earn=functools.lru_cache(None)(lambda t: earn_line(ns, t)),      # 메시지에 나오는 종목만 조회
                               dart=dart, new_disc=new_disc)
@@ -524,10 +603,19 @@ def main(argv=None, price_loader=None, value_loader=None, dart=None):
             tg_send(token, chat, m)
             time.sleep(1)
     if not a.dry_run:
+        told |= set(shown)
+        low = {t for t in buys_now if (values[t][0] in COUNT_ONLY if values.get(t) else t in low)}
         items = [f"buy|{t}" for t in buys_now] + [f"hold|{t}|{k}" for t, k in hold_now.items()]
-        with open(a.state, "w", encoding="utf-8") as f:
-            json.dump(dict(pack_state(token, items), disc=disc_state), f)
+        items += [f"told|{t}" for t in told & buys_now] + [f"low|{t}" for t in low]
+        save_state(a.state, dict(pack_state(token, items), disc=disc_state, news=state.get("news") or pack_state(token, [secrets.token_hex(16)], NEWS_CALLS)))
         print(f"\n전송 {len(msgs)}개 · 상태 저장 ({os.path.basename(a.state)})")
+
+    # ④ 뉴스 점검: 알림을 보내고 상태를 저장한 뒤에 따로 보냄 (여기서 무엇이 실패해도 알림에는 영향 없음)
+    if msgs:
+        try:
+            msgs = msgs + send_news(a, now, token, chat, skey, uni, public, shown, hold_events + [t for t, _ in hold_lines if t], news)
+        except Exception as e:             # 종류만 (문구에는 값이 섞일 수 있음)
+            print(f"뉴스 점검 실패 ({type(e).__name__})")
     return msgs
 
 
